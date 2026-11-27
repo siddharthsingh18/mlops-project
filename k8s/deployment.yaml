@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pharmacy-sales-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: pharmacy-sales-api}
+  template:
+    metadata:
+      labels: {app: pharmacy-sales-api}
+    spec:
+      containers:
+        - name: api
+          image: pharmacy-sales-api:latest   # build locally; with minikube: `minikube image load` or `eval $(minikube docker-env)`
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /health, port: 8000}, initialDelaySeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: 8000}, initialDelaySeconds: 10}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}

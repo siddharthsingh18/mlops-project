@@ -1,0 +1,15 @@
+stages:
+  clean:
+    cmd: python -m src.clean
+    deps: [src/clean.py, data/train.csv]
+    params: [columns, rules]
+    outs: [data/processed/train_clean.csv]
+    metrics:
+      - reports/clean_report.json: {cache: false}
+  train:
+    cmd: python -m src.train
+    deps: [src/train.py, src/features.py, data/processed/train_clean.csv]
+    params: [columns, train, mlflow]
+    outs: [models/model.joblib]
+    metrics:
+      - reports/metrics.json: {cache: false}

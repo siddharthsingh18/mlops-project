@@ -1,85 +1,40 @@
-# MLOps Project - Pharmaceutical Sales Forecasting
+# G145 · MP139 · Pharmacy Daily Sales (Patna) — MLOps mini project
 
-An end-to-end Machine Learning Operations (MLOps) project for time-series forecasting of pharmaceutical sales volume across 8 Anatomical Therapeutic Chemical (ATC) classification groups.
+Starter layout. **First** read PROBLEM.md and STUDENT_HANDBOOK.md, then adapt `params.yaml`
+(real column names, cleaning rules) and check the handbook's required folder layout / file names.
 
----
-
-## 📌 Project Overview
-
-This repository provides the foundation for building, tracking, evaluating, and deploying production-grade forecasting models for pharmaceutical product demand. The data spans from **January 2014 to October 2019** at daily, weekly, and monthly granularities.
-
-### Target Drug Groups (ATC Categories)
-
-- **M01AB**: Anti-inflammatory and antirheumatic products, non-steroids (Acetic acid derivatives)
-- **M01AE**: Anti-inflammatory and antirheumatic products, non-steroids (Propionic acid derivatives)
-- **N02BA**: Analgesics and antipyretics (Salicylic acid and derivatives)
-- **N02BE**: Analgesics and antipyretics (Pyrazolones and Anilides / Paracetamol)
-- **N05B**: Psycholeptics drugs (Anxiolytics)
-- **N05C**: Psycholeptics drugs (Hypnotics and sedatives)
-- **R03**: Drugs for obstructive airway diseases
-- **R06**: Antihistamines for systemic use
-
----
-
-## 📂 Repository Structure
-
-```
-├── .gitignore               # Ignored files and patterns
-├── README.md                # Project documentation
-├── data/                    # Dataset directory
-│   ├── README.md            # Detailed dataset documentation & dictionary
-│   ├── salesdaily.csv       # Daily aggregated sales (2,106 records)
-│   ├── salesweekly.csv      # Weekly aggregated sales (302 records)
-│   ├── salesmonthly.csv     # Monthly aggregated sales (70 records)
-│   ├── raw/                 # Immutable source copies
-│   └── processed/           # Processed & engineered features
-└── src/                     # Core application and pipeline code
-    ├── __init__.py
-    └── data/
-        ├── __init__.py
-        └── loader.py        # Dataset loading & summary utilities
-```
-
----
-
-## 🚀 Quick Start
-
-### 1. Clone the Repository
-
+## Setup
 ```bash
-git clone git@github.com:siddharthsingh18/mlops-project.git
-cd mlops-project
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+git init && dvc init
+cp /path/to/zip/data/*.csv data/        # do NOT open or re-save train.csv in Excel
+dvc add data/train.csv data/later.csv data/holdout_features.csv
+# configure a DVC remote as the handbook says, then: dvc push
 ```
 
-### 2. Set Up Virtual Environment
-
+## Pipeline
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt  # or install pandas, etc.
+dvc repro                         # clean -> train (MLflow run + registered model)
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+python -m src.drift               # reports/drift.json (train vs later.csv)
+python -m src.train --include-later   # retrain if drift is flagged
+python -m src.predict_holdout     # predictions.csv
+pytest -q
 ```
 
-### 3. Load the Datasets in Python
-
-```python
-from src.data.loader import load_daily_data, load_weekly_data, load_monthly_data
-
-# Load daily time series with datetime index
-df_daily = load_daily_data()
-print("Daily sales shape:", df_daily.shape)
-print(df_daily.head())
-
-# Load weekly and monthly time series
-df_weekly = load_weekly_data()
-df_monthly = load_monthly_data()
+## Serve
+```bash
+uvicorn app.main:app --reload
+docker build -t pharmacy-sales-api . && docker run -p 8000:8000 pharmacy-sales-api
+kubectl apply -f k8s/
 ```
+`POST /predict` body: `{"records": [{...one dict per row, same columns as holdout_features.csv...}]}`
 
----
-
-## 📈 Datasets Summary
-
-| Dataset | Granularity | Observations | Date Range | Missing Values |
-| :--- | :--- | :--- | :--- | :--- |
-| `salesdaily.csv` | Daily | 2,106 | 2014-01-02 to 2019-10-08 | 0 |
-| `salesweekly.csv` | Weekly | 302 | 2014-01-05 to 2019-10-13 | 0 |
-| `salesmonthly.csv` | Monthly | 70 | 2014-01-31 to 2019-10-31 | 0 |
+## Stages → files
+| Stage | Where |
+|---|---|
+| 1 repo, DVC, data problems | `dvc.yaml`, `data/*.csv.dvc`, notes in findings.yaml |
+| 2 cleaning, MLflow, tests | `src/clean.py`, `src/train.py`, `tests/` |
+| 3 API, Docker, CI, k8s, logging | `app/main.py`, `Dockerfile`, `.github/workflows/ci.yml`, `k8s/` |
+| 4 drift, retrain, holdout, findings | `src/drift.py`, `src/train.py --include-later`, `src/predict_holdout.py` |

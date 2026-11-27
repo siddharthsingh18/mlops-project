@@ -1,0 +1,31 @@
+# Edit this file after Stage 1, once you know the real columns from PROBLEM.md / train.csv.
+data:
+  train: data/train.csv
+  later: data/later.csv
+  holdout: data/holdout_features.csv
+  processed_dir: data/processed
+
+columns:
+  date: date              # TODO: real date column name
+  target: units_sold      # TODO: real target column name
+  categorical: [store_id] # TODO: categorical feature columns
+  numeric: [price]        # TODO: numeric feature columns (do not list the target)
+
+# Cleaning rules: set these from the data problems you find in Stage 1.
+rules:
+  drop_duplicates: true
+  drop_negative_target: true
+  clip_target_quantile: 0.999   # set to null to disable
+
+train:
+  test_fraction: 0.2      # last 20% of dates used for validation (time-based split)
+  n_estimators: 200
+  seed: 42
+
+mlflow:
+  experiment: pharmacy-daily-sales
+  registered_model: pharmacy-sales-model
+
+drift:
+  psi_threshold: 0.2
+  ks_alpha: 0.01
