@@ -9,9 +9,11 @@ Design Principles for Student Viva:
     return exactly one prediction per input row (1:1 contract).
 """
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
