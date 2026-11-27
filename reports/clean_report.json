@@ -1,0 +1,17 @@
+{
+  "mode": "train",
+  "rows_in": 2106,
+  "columns_dropped": [
+    "Hour"
+  ],
+  "categoricals_cleaned": 2106,
+  "duplicates_dropped": 0,
+  "bad_dates_dropped": 0,
+  "missing_target_dropped": 0,
+  "negative_target_dropped": 0,
+  "negative_numeric_dropped": 0,
+  "invalid_hours_dropped": 0,
+  "target_clipped_at": 16.62749999999999,
+  "target_outliers_clipped": 3,
+  "rows_out": 2106
+}

@@ -1,21 +1,37 @@
-# Edit this file after Stage 1, once you know the real columns from PROBLEM.md / train.csv.
+# MLOps Pipeline Parameters (SCSE3040 - MP139: Pharmacy Daily Sales, Patna)
 data:
   train: data/train.csv
   later: data/later.csv
   holdout: data/holdout_features.csv
   processed_dir: data/processed
 
+# Real column definitions identified from reports/data_issues.md
 columns:
-  date: date              # TODO: real date column name
-  target: units_sold      # TODO: real target column name
-  categorical: [store_id] # TODO: categorical feature columns
-  numeric: [price]        # TODO: numeric feature columns (do not list the target)
+  date: datum
+  target: M01AB
+  categorical:
+    - Weekday Name
+  numeric:
+    - M01AE
+    - N02BA
+    - N02BE
+    - N05B
+    - N05C
+    - R03
+    - R06
 
-# Cleaning rules: set these from the data problems you find in Stage 1.
+# Cleaning rules: each rule handles a specific issue documented in reports/data_issues.md
 rules:
-  drop_duplicates: true
-  drop_negative_target: true
-  clip_target_quantile: 0.999   # set to null to disable
+  drop_duplicates: true         # Drop exact duplicate rows (train mode only)
+  drop_bad_dates: true          # Drop rows with unparseable date values (train mode only)
+  drop_missing_target: true     # Drop rows with null or NaN target values (train mode only)
+  drop_negative_target: true    # Drop rows with negative target sales < 0 (train mode only)
+  drop_negative_numeric: true   # Drop rows with negative sales in numeric features (train mode only)
+  drop_invalid_hours: true      # Handle/drop invalid clock hours outside [0, 23] (train mode only)
+  clip_target_quantile: 0.999   # Cap extreme upper target outliers at 99.9th percentile (set null to disable)
+  clean_categoricals: true      # Strip whitespace, lowercase, and impute missing categories
+  drop_columns:                 # Drop corrupted pipeline aggregation artifacts or leakage columns
+    - Hour
 
 train:
   test_fraction: 0.2      # last 20% of dates used for validation (time-based split)
