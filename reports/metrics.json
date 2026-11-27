@@ -1,0 +1,38 @@
+{
+  "mae": 2.0736,
+  "rmse": 2.6894,
+  "r2": 0.0709,
+  "mape": 67.2464,
+  "wape": 39.4143,
+  "best_model": "random_forest",
+  "all_models": {
+    "baseline_dow_mean": {
+      "mae": 2.1668,
+      "rmse": 2.7711,
+      "r2": 0.0136,
+      "mape": 66.2435,
+      "wape": 41.1869
+    },
+    "ridge_regression": {
+      "mae": 2.1051,
+      "rmse": 2.7114,
+      "r2": 0.0556,
+      "mape": 64.621,
+      "wape": 40.0136
+    },
+    "random_forest": {
+      "mae": 2.0736,
+      "rmse": 2.6894,
+      "r2": 0.0709,
+      "mape": 67.2464,
+      "wape": 39.4143
+    },
+    "gradient_boosting": {
+      "mae": 2.0922,
+      "rmse": 2.7413,
+      "r2": 0.0347,
+      "mape": 65.7283,
+      "wape": 39.7691
+    }
+  }
+}
