@@ -1,14 +1,10 @@
 """Unit and integration tests for FastAPI service in app/main.py.
 
 Validates:
-  - GET /health
-  - GET /model-info (metadata, trained_at, target_column)
-  - GET /model-info with 503 when model unavailable
-  - POST /predict with valid schema payload
-  - POST /predict with empty payload rejecting with 422
-  - POST /predict with out-of-range negative values rejecting with 422
-  - POST /predict with missing required fields rejecting with 422
-  - POST /predict with 503 when model unavailable
+  - GET /health: 200 when healthy, 503 when model missing
+  - GET /model-info: metadata, registered version, target column, 503 when missing
+  - POST /predict: valid schema, missing optional fields (imputer), rejection of negatives/empty,
+    and strict N-in/N-out row contract.
 """
 
 from pathlib import Path
@@ -32,24 +28,36 @@ def client(cfg, df, monkeypatch):
     return TestClient(main.app)
 
 
-def test_health_endpoint(client):
-    """Test /health returns 200 and model_loaded status."""
+def test_health_endpoint_healthy(client):
+    """Test /health returns 200 with model_loaded=True when model is available."""
     r = client.get("/health")
     assert r.status_code == 200
     data = r.json()
-    assert data["status"] == "ok"
-    assert "model_loaded" in data
+    assert data["status"] in ("healthy", "ok")
+    assert data["model_loaded"] is True
 
 
-def test_model_info_endpoint(client):
-    """Test /model-info returns 200 with model version, target, and trained_at timestamp."""
+def test_health_returns_503_when_model_missing(monkeypatch):
+    """Test /health returns HTTP 503 with unavailable status when model is missing."""
+    monkeypatch.setattr(main, "_model", None)
+    monkeypatch.setattr(main, "MODEL_PATH", "models/non_existent_model.joblib")
+    c = TestClient(main.app)
+    r = c.get("/health")
+    assert r.status_code == 503
+    data = r.json()
+    assert data["status"] == "unavailable"
+    assert data["model_loaded"] is False
+
+
+def test_model_info_endpoint(client, tmp_path, monkeypatch):
+    """Test /model-info returns 200 with model metadata and dynamic version."""
     r = client.get("/model-info")
     assert r.status_code == 200
     data = r.json()
-    assert data["model_version"] == "production"
     assert data["target_column"] == "M01AB"
     assert "trained_at" in data
     assert "model_name" in data
+    assert "model_version" in data
 
 
 def test_model_info_503_when_model_missing(monkeypatch):
@@ -63,7 +71,7 @@ def test_model_info_503_when_model_missing(monkeypatch):
 
 
 def test_predict_valid_records(client):
-    """Test POST /predict with valid Pydantic schema records."""
+    """Test POST /predict with complete valid records."""
     valid_payload = {
         "records": [
             {
@@ -96,6 +104,45 @@ def test_predict_valid_records(client):
     assert data["n_predictions"] == 2
     assert len(data["predictions"]) == 2
     assert isinstance(data["predictions"][0], float)
+
+
+def test_predict_missing_numeric_fields_returns_200(client):
+    """Test POST /predict with missing numeric fields reaches median imputer and succeeds."""
+    payload = {
+        "records": [
+            {
+                "datum": "2024-01-02",
+                # All numeric fields omitted, testing Optional defaults reaching imputer
+            },
+            {
+                "datum": "2024-01-03",
+                "M01AE": 4.5,
+                "N02BA": None,  # explicitly null
+            },
+        ]
+    }
+    r = client.post("/predict", json=payload)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["n_predictions"] == 2
+    assert len(data["predictions"]) == 2
+    assert all(isinstance(p, float) for p in data["predictions"])
+
+
+@pytest.mark.parametrize("n_rows", [1, 5, 20])
+def test_predict_row_count_contract(client, n_rows):
+    """Test strict 1:1 row contract: N records in yields exactly N predictions out."""
+    payload = {
+        "records": [
+            {"datum": f"2024-01-{i + 1:02d}", "M01AE": float(i)}
+            for i in range(n_rows)
+        ]
+    }
+    r = client.post("/predict", json=payload)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["n_predictions"] == n_rows
+    assert len(data["predictions"]) == n_rows
 
 
 def test_empty_records_rejected(client):

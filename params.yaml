@@ -45,3 +45,6 @@ mlflow:
 drift:
   psi_threshold: 0.2
   ks_alpha: 0.01
+  min_drifted_features: 2
+  bonferroni: true
+  target_drift_triggers_retrain: true

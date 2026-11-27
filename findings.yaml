@@ -1,161 +1,213 @@
-# MLOps Mini Project Findings & Architecture Audit (SCSE3040 - MP139)
-# Group: G145 · Pharmacy Daily Sales (Patna)
-
 project:
   problem_id: MP139
-  problem_title: "Pharmacy Daily Sales (Patna)"
+  problem_title: Pharmacy Daily Sales (Patna)
   group_id: G145
-  repository: "https://github.com/siddharthsingh18/mlops-project"
+  repository: https://github.com/siddharthsingh18/mlops-project
   target_column: M01AB
   primary_metric: MAE
   frameworks:
-    - FastAPI
-    - MLflow (SQLite backend)
-    - DVC (Data Version Control)
-    - Scikit-learn
-    - Docker
-    - Kubernetes
-
+  - FastAPI
+  - MLflow (SQLite backend)
+  - DVC (Data Version Control)
+  - Scikit-learn
+  - Docker
+  - Kubernetes
 data_profile:
   granularity: daily
   total_records: 2106
-  date_range: "2014-01-02 to 2019-10-08"
+  train_records: 1684
+  date_range: 2014-01-02 to 2019-10-08
   date_column: datum
   target_column: M01AB
   feature_columns:
     categorical:
-      - Weekday Name
+    - Weekday Name
     numeric:
-      - M01AE
-      - N02BA
-      - N02BE
-      - N05B
-      - N05C
-      - R03
-      - R06
-
+    - M01AE
+    - N02BA
+    - N02BE
+    - N05B
+    - N05C
+    - R03
+    - R06
 data_issues_documented:
   issue_1_hour_aggregation_bug:
-    description: "Upstream aggregation error in 'Hour' column. Values are {276: 2104, 248: 1, 190: 1}."
-    root_cause: "When summing hourly data (saleshourly.csv) by day, the index column 'Hour' was summed instead of dropped (0+1+2+...+23 = 276 on complete days; 248 and 190 on incomplete recording days)."
-    handling_rule: "drop_columns: ['Hour']"
-    action: "Dropped completely from feature matrix to prevent data leakage and domain invalidity."
-
+    description: 'Upstream aggregation artifact in ''Hour'' column. Values: {276:
+      2104, 248: 1, 190: 1}.'
+    root_cause: Daily aggregation script summed hourly indices (0+1+...+23=276) instead
+      of dropping the column.
+    handling_rule: 'drop_columns: [''Hour'']'
+    action: Dropped completely from feature matrix.
   issue_2_date_format_ambiguity:
-    description: "Date strings use unpadded slash notation ('M/D/YYYY', lengths 8 to 10 chars)."
-    root_cause: "US date formatting without leading zeros causes standard datetime parsers to misidentify day/month where day <= 12."
-    handling_rule: "drop_bad_dates: true and format='mixed' parser"
-    action: "Parsed explicitly with mixed/US date handling; unparseable dates dropped in train mode, preserved in inference mode."
-
+    description: Date strings formatted in unpadded US notation ('M/D/YYYY', lengths
+      8 to 10 chars).
+    root_cause: Ambiguous day/month ordering when day <= 12 under non-standard ISO
+      parsing.
+    handling_rule: 'drop_bad_dates: true and format=''mixed'''
+    action: Explicit mixed datetime parsing; drops unparseable in train mode, preserves
+      in inference.
   issue_3_extreme_outliers:
-    description: "Heavy right-tail demand spikes in analgesic and psycholeptic categories."
-    evidence:
-      - "N02BE (Paracetamol): Median 26.90 vs. 99.9th percentile 99.86 and max 161.00 (48 IQR outliers)."
-      - "N05B (Anxiolytics): Median 8.00 vs. 99.9th percentile 35.68 and max 54.83."
-      - "R03 (Airway): Median 4.00 vs. max 45.00 (124 IQR outliers, 5.9%)."
-    handling_rule: "clip_target_quantile: 0.999"
-    action: "Target values clipped at the 99.9th percentile (16.63 for M01AB) during training to stabilize tree split gradients."
-
+    description: Right-tail demand spikes in therapeutic drug classes.
+    handling_rule: 'clip_target_quantile: 0.999'
+    action: Upper target clipped at 16.3385 during training (2 rows clipped).
   issue_4_intermittent_demand:
-    description: "High proportion of zero-sales days across specialty drug classes."
-    evidence:
-      - "N05C (Hypnotics/Sedatives): 1,430 zero-demand days (67.9% sparsity)."
-      - "R03 (Airway diseases): 484 zero-demand days (23.0% sparsity)."
-    handling: "Median imputation for feature matrix, non-negative prediction clipping (np.clip(p, 0, None)), and zero-safe MAPE/WAPE evaluation."
-
-  issue_5_redundant_calendar_features:
-    description: "Columns 'Year', 'Month', and 'Weekday Name' are deterministic projections of 'datum'."
-    handling_rule: "clean_categoricals: true and deterministic date feature extraction in src/features.py"
-    action: "Engineered cyclic/calendar features (dow, month, day, dayofyear, weekofyear) directly from verified datetime index."
-
+    description: Substantial zero-sales days across specialty drug classes (N05C,
+      R03).
+    handling: SimpleImputer(strategy='median') and non-negative prediction clipping.
 cleaning_rules_contract:
-  rules_configured:
-    - drop_duplicates: true
-    - drop_bad_dates: true
-    - drop_missing_target: true
-    - drop_negative_target: true
-    - drop_negative_numeric: true
-    - drop_invalid_hours: true
-    - clip_target_quantile: 0.999
-    - clean_categoricals: true
-    - drop_columns: ["Hour"]
-  inference_mode_contract: "Strict 1:1 mapping. Never drops rows. Negative values clipped to 0, invalid hours masked to NaN for median imputation."
-  audit_artifact: "reports/clean_report.json"
-
+  rules_applied:
+  - 'drop_columns: [''Hour'']'
+  - drop_duplicates
+  - drop_bad_dates
+  - drop_missing_target
+  - drop_negative_target
+  - drop_negative_numeric
+  - drop_invalid_hours
+  - clip_target_quantile
+  - clean_categoricals
+  train_clean_stats:
+    rows_in: 1684
+    rows_out: 1684
+    columns_dropped:
+    - Hour
+    categoricals_cleaned: 1684
+    duplicates_dropped: 0
+    bad_dates_dropped: 0
+    missing_target_dropped: 0
+    negative_target_dropped: 0
+    negative_numeric_dropped: 0
+    invalid_hours_dropped: 0
+    target_clipped_at: 16.338500000000003
+    target_outliers_clipped: 2
+  inference_mode_contract: Strict 1:1 row contract. Never drops rows. Negative inputs
+    clipped to 0, invalid hours masked to NaN for median imputation.
+  audit_artifact: reports/clean_report.json
 modeling_and_experiments:
-  split_strategy: "Chronological time-based split (first 80% Train, last 20% Validation)."
-  tracking_uri: "sqlite:///mlflow.db"
-  experiment_name: "pharmacy-daily-sales"
-  registered_model_name: "pharmacy-sales-model"
-  production_alias: "production"
+  split_strategy: Chronological time-based split (first 80% Train, last 20% Validation)
+  tracking_uri: sqlite:///mlflow.db
+  experiment_name: pharmacy-daily-sales
+  registered_model_name: pharmacy-sales-model
+  production_alias: production
+  registered_version: '4'
   models_evaluated:
     baseline_dow_mean:
-      model_family: "naive_baseline"
-      strategy: "Historical day-of-week mean"
-      validation_mae: 2.1668
-      validation_rmse: 2.7711
-      validation_wape: 41.2%
+      mae: 2.2679
+      rmse: 2.8187
+      r2: 0.0151
+      mape: 85.2225
+      wape: 46.8346
     ridge_regression:
-      model_family: "linear_l2"
-      alpha: 1.0
-      validation_mae: 2.1051
-      validation_rmse: 2.7114
-      validation_wape: 40.0%
-    gradient_boosting:
-      model_family: "boosting_trees"
-      n_estimators: 100
-      validation_mae: 2.0922
-      validation_rmse: 2.7413
-      validation_wape: 39.8%
+      mae: 2.207
+      rmse: 2.7556
+      r2: 0.0587
+      mape: 83.4337
+      wape: 45.5767
     random_forest:
-      model_family: "bagging_trees"
-      n_estimators: 200
-      validation_mae: 2.0736
-      validation_rmse: 2.6894
-      validation_wape: 39.4%
-  winning_model: "random_forest"
-  selection_justification: "Random Forest achieved lowest validation MAE (2.074) and RMSE (2.689), successfully beating the naive day-of-week baseline by 4.3% in MAE and capturing multi-drug demand interactions."
-
-drift_and_retraining:
-  baseline_data: "data/train.csv (1,684 records, 2014-01 to 2018-08)"
-  production_data: "data/later.csv (422 records, 2018-08 to 2019-10)"
-  statistical_tests:
-    - Population Stability Index (PSI > 0.20 threshold)
-    - Two-sample Kolmogorov-Smirnov test (alpha = 0.01 threshold)
-  drift_findings:
-    drifted_columns:
-      - N02BA (Aspirin): PSI = 0.2678, KS p-value = 5.04e-14
-      - R03 (Airway): KS p-value = 1.79e-07
-      - R06 (Antihistamines): KS p-value = 6.82e-05
-    retrain_decision: "RETRAIN_REQUIRED"
-  retraining_impact:
-    initial_mae: 2.2071
-    retrained_mae: 2.0736
-    absolute_mae_reduction: 0.1335
-    relative_error_reduction: 6.0%
-    wape_improvement: "45.6% -> 39.4% (-6.2 percentage points)"
-    registered_model_version: 3
-    alias_assigned: "production"
-
-serving_and_deployment:
-  framework: FastAPI
-  endpoints:
-    - GET /health
-    - GET /model-info
-    - POST /predict
-  input_validation: Pydantic v2 (PharmacyRecord, ge=0.0 constraints)
-  error_codes:
-    - 422: Unprocessable Entity (Schema violation, negative values, empty list)
-    - 503: Service Unavailable (Model artifact missing or unreadable)
-  logging: Structured single-line JSON to stdout (timestamp, method, path, status_code, n_records, latency_ms)
-  container:
-    dockerfile: Dockerfile (python:3.11-slim, port 8000)
-    kubernetes:
-      deployment: k8s/deployment.yaml (2 replicas, readiness & liveness probes on /health, resources defined)
-      service: k8s/service.yaml (NodePort, targetPort 8000)
-
-holdout_predictions:
-  input_file: "data/holdout_features.csv (422 records)"
-  output_file: "predictions.csv (422 records)"
-  validation_script: "scripts/validate_holdout.py"
-  validation_status: "PASSED (1:1 row count, 0 NaNs, correct columns, chronological order preserved)"
+      mae: 2.2407
+      rmse: 2.7988
+      r2: 0.0289
+      mape: 87.5489
+      wape: 46.2727
+    gradient_boosting:
+      mae: 2.2628
+      rmse: 2.8271
+      r2: 0.0092
+      mape: 86.5268
+      wape: 46.7306
+  best_model: ridge_regression
+  best_validation_mae: 2.207
+  best_validation_rmse: 2.7556
+  best_validation_r2: 0.0587
+  best_validation_wape: 45.58%
+drift_monitoring:
+  tests_performed:
+  - Population Stability Index (PSI)
+  - Two-Sample Kolmogorov-Smirnov (KS) Test with Bonferroni correction
+  nominal_ks_alpha: 0.01
+  effective_ks_alpha: 0.00125
+  bonferroni_applied: true
+  psi_threshold: 0.2
+  min_drifted_features: 2
+  target_drift_triggers_retrain: true
+  target_drifted: false
+  drifted_features_count: 3
+  drifted_features:
+  - N02BA
+  - R03
+  - R06
+  retrain_decision: RETRAIN_REQUIRED
+  decision_rule_used: RETRAIN_REQUIRED if (target_drifted and True) OR (count(drifted_features)
+    >= 2) with Bonferroni alpha=0.00125.
+  decision_summary: 'Retraining triggered: 3 feature(s) drifted >= 2 required (N02BA,
+    R03, R06).'
+  false_alarm_analysis:
+    rolling_windows_tested: 26
+    windows_triggered: 22
+    trigger_rate: 0.8462
+    trigger_percentage: 84.62%
+retraining_and_out_of_sample_evaluation:
+  evaluation_protocol: Fixed test block evaluation on later_b (211 rows, 2019-03-12
+    to 2019-10-08)
+  splits:
+    train:
+      row_count: 1684
+      date_min: '2014-01-02'
+      date_max: '2018-08-12'
+    later_a:
+      row_count: 211
+      date_min: '2018-08-13'
+      date_max: '2019-03-11'
+    later_b:
+      row_count: 211
+      date_min: '2019-03-12'
+      date_max: '2019-10-08'
+  model_a_initial:
+    trained_on: train (1684 rows)
+    best_candidate: random_forest
+    metrics_on_later_b:
+      mae: 2.0391
+      rmse: 2.6872
+      r2: 0.074
+      mape: 62.8826
+      wape: 37.5987
+  model_b_retrained:
+    trained_on: train + later_a (1895 rows)
+    best_candidate: random_forest
+    metrics_on_later_b:
+      mae: 2.0418
+      rmse: 2.6966
+      r2: 0.0675
+      mape: 61.1711
+      wape: 37.648
+  baseline_dow_mean:
+    model_type: baseline_dow_mean
+    metrics_on_later_b:
+      mae: 2.1865
+      rmse: 2.8099
+      r2: -0.0125
+      mape: 63.9621
+      wape: 40.3155
+  bootstrap_analysis:
+    n_resamples: 1000
+    seed: 42
+    mae_a_minus_mae_b_95_ci:
+    - -0.0475
+    - 0.0403
+    mae_baseline_minus_mae_best_95_ci:
+    - 0.0354
+    - 0.2533
+    conclusion: no clear difference
+limitations:
+  r2_explained_variance: R2 is low (0.0587 on train validation, 0.0675 on later_b
+    test block), demonstrating that daily pharmaceutical sales exhibit substantial
+    stochastic noise.
+  mae_gain_over_baseline: The model's MAE gain over the day-of-week baseline is 0.1447
+    MAE with a 95% bootstrap confidence interval of [0.0354, 0.2533].
+  feature_constraints: Features consist exclusively of same-day concurrent sales of
+    other ATC drug categories without historical autoregressive lag features (e.g.,
+    lag_1, lag_7, 7-day rolling mean).
+  holdout_predictions_nature: Holdout predictions in predictions.csv are generated
+    from the production model refit on all 2,106 days (train + later). Because holdout_features.csv
+    corresponds to the exact period of later.csv, evaluating against known targets
+    yields an in-sample training error (~0.78 MAE) and must not be quoted as out-of-sample
+    expected accuracy.

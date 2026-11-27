@@ -1,0 +1,123 @@
+{
+  "splits": {
+    "train": {
+      "row_count": 1684,
+      "date_min": "2014-01-02",
+      "date_max": "2018-08-12"
+    },
+    "later_a": {
+      "row_count": 211,
+      "date_min": "2018-08-13",
+      "date_max": "2019-03-11"
+    },
+    "later_b": {
+      "row_count": 211,
+      "date_min": "2019-03-12",
+      "date_max": "2019-10-08"
+    }
+  },
+  "models": {
+    "baseline": {
+      "model_type": "baseline_dow_mean",
+      "metrics_on_later_b": {
+        "mae": 2.1865,
+        "rmse": 2.8099,
+        "r2": -0.0125,
+        "mape": 63.9621,
+        "wape": 40.3155
+      }
+    },
+    "model_a": {
+      "trained_on": "train",
+      "best_candidate": "random_forest",
+      "metrics_on_later_b": {
+        "mae": 2.0391,
+        "rmse": 2.6872,
+        "r2": 0.074,
+        "mape": 62.8826,
+        "wape": 37.5987
+      },
+      "all_candidates": {
+        "ridge": {
+          "mae": 2.1675,
+          "rmse": 2.8054,
+          "r2": -0.0093,
+          "mape": 62.0387,
+          "wape": 39.9654
+        },
+        "random_forest": {
+          "mae": 2.0391,
+          "rmse": 2.6872,
+          "r2": 0.074,
+          "mape": 62.8826,
+          "wape": 37.5987
+        },
+        "gradient_boosting": {
+          "mae": 2.0658,
+          "rmse": 2.7087,
+          "r2": 0.0591,
+          "mape": 60.2982,
+          "wape": 38.0905
+        }
+      }
+    },
+    "model_b": {
+      "trained_on": "train + later_a",
+      "best_candidate": "random_forest",
+      "metrics_on_later_b": {
+        "mae": 2.0418,
+        "rmse": 2.6966,
+        "r2": 0.0675,
+        "mape": 61.1711,
+        "wape": 37.648
+      },
+      "all_candidates": {
+        "ridge": {
+          "mae": 2.1689,
+          "rmse": 2.8088,
+          "r2": -0.0117,
+          "mape": 61.6285,
+          "wape": 39.9925
+        },
+        "random_forest": {
+          "mae": 2.0418,
+          "rmse": 2.6966,
+          "r2": 0.0675,
+          "mape": 61.1711,
+          "wape": 37.648
+        },
+        "gradient_boosting": {
+          "mae": 2.0673,
+          "rmse": 2.7239,
+          "r2": 0.0485,
+          "mape": 60.8117,
+          "wape": 38.1183
+        }
+      }
+    }
+  },
+  "confidence_intervals": {
+    "n_resamples": 1000,
+    "seed": 42,
+    "mae_a_minus_mae_b": {
+      "mean_diff": -0.0043,
+      "ci_95": [
+        -0.0475,
+        0.0403
+      ],
+      "ci_lower": -0.0475,
+      "ci_upper": 0.0403
+    },
+    "mae_baseline_minus_mae_best": {
+      "mean_diff": 0.1442,
+      "ci_95": [
+        0.0354,
+        0.2533
+      ],
+      "ci_lower": 0.0354,
+      "ci_upper": 0.2533
+    },
+    "conclusion": "no clear difference"
+  },
+  "conclusion": "no clear difference"
+}

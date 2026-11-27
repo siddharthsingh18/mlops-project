@@ -1,38 +1,40 @@
 {
-  "mae": 2.0737,
-  "rmse": 2.6877,
-  "r2": 0.0695,
-  "mape": 67.2552,
-  "wape": 39.4238,
-  "best_model": "random_forest",
+  "mae": 2.207,
+  "rmse": 2.7556,
+  "r2": 0.0587,
+  "mape": 83.4337,
+  "wape": 45.5767,
+  "best_model": "ridge_regression",
+  "registered_version": "4",
+  "model_version": "4",
   "all_models": {
     "baseline_dow_mean": {
-      "mae": 2.1659,
-      "rmse": 2.7673,
-      "r2": 0.0135,
-      "mape": 66.2385,
-      "wape": 41.1767
+      "mae": 2.2679,
+      "rmse": 2.8187,
+      "r2": 0.0151,
+      "mape": 85.2225,
+      "wape": 46.8346
     },
     "ridge_regression": {
-      "mae": 2.1041,
-      "rmse": 2.7074,
-      "r2": 0.0558,
-      "mape": 64.615,
-      "wape": 40.0021
+      "mae": 2.207,
+      "rmse": 2.7556,
+      "r2": 0.0587,
+      "mape": 83.4337,
+      "wape": 45.5767
     },
     "random_forest": {
-      "mae": 2.0737,
-      "rmse": 2.6877,
-      "r2": 0.0695,
-      "mape": 67.2552,
-      "wape": 39.4238
+      "mae": 2.2407,
+      "rmse": 2.7988,
+      "r2": 0.0289,
+      "mape": 87.5489,
+      "wape": 46.2727
     },
     "gradient_boosting": {
-      "mae": 2.0793,
-      "rmse": 2.7216,
-      "r2": 0.0458,
-      "mape": 64.8195,
-      "wape": 39.5311
+      "mae": 2.2628,
+      "rmse": 2.8271,
+      "r2": 0.0092,
+      "mape": 86.5268,
+      "wape": 46.7306
     }
   }
 }

@@ -1,49 +1,37 @@
-# Model Retraining & Drift Mitigation Report
+# Model Retraining & Honest Evaluation Summary
 
-## Executive Summary
-This report documents the performance impact of model retraining following the detection of statistical distribution drift between the initial training data (`data/train.csv`, 1,684 records spanning January 2014 to August 2018) and subsequent production observations (`data/later.csv`, 422 records spanning August 2018 to October 2019).
+## 1. Experimental Design & Split Details
+To prevent data leakage and benchmark performance on an identical, untouched out-of-sample block, subsequent observations (`data/later.csv`) were split chronologically in half:
+- **Train Block (`train_clean.csv`)**: 1684 rows (2014-01-02 to 2018-08-12).
+- **Adaptation Block (`later_a`)**: 211 rows (2018-08-13 to 2019-03-11).
+- **Fixed Test Block (`later_b`)**: 211 rows (2019-03-12 to 2019-10-08).
+
+**Evaluation Principle**:
+- **Model A (Initial)**: Trained exclusively on `train` (1,684 rows), scored on `later_b`.
+- **Model B (Retrained)**: Trained on `train` + `later_a` (1,895 rows), scored on the exact same `later_b` rows.
+- **Naive Baseline**: Historical day-of-week mean model, scored on `later_b`.
 
 ---
 
-## 1. Drift Analysis Summary
-As recorded in `reports/drift.json`, drift testing evaluated both Population Stability Index (PSI > 0.20) and Two-Sample Kolmogorov-Smirnov tests (alpha = 0.01):
+## 2. Honest Performance Comparison on Fixed Test Block (`later_b`)
 
-| Feature | Feature Type | PSI | KS Statistic | KS p-value | Drift Detected | Identified Cause |
+| Model Setup | Winning Architecture | MAE | RMSE | R² | MAPE (%) | WAPE (%) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `N02BA` | Numeric (Salicylic acid / Aspirin) | **0.2678** | **0.2140** | **5.04e-14** | **YES** | PSI exceeded threshold (0.268 > 0.20) and KS rejection |
-| `R03` | Numeric (Airway disease drugs) | 0.1477 | **0.1542** | **1.79e-07** | **YES** | KS rejection (p-value < 0.01) showing seasonal shift |
-| `R06` | Numeric (Antihistamines) | 0.0792 | **0.1227** | **6.82e-05** | **YES** | KS rejection (p-value < 0.01) showing seasonal shift |
-| `M01AB` | Target (Acetic acid anti-inflammatory) | 0.0322 | 0.0582 | 0.1934 | NO | Stable target distribution |
-| `M01AE` | Numeric | 0.0149 | 0.0390 | 0.6661 | NO | Stable |
-| `N02BE` | Numeric (Paracetamol) | 0.0266 | 0.0453 | 0.4775 | NO | Stable |
-| `N05B` | Numeric (Anxiolytics) | 0.1423 | 0.0864 | 0.0121 | NO | Stable (p > 0.01) |
-| `N05C` | Numeric (Hypnotics) | 0.0574 | 0.0852 | 0.0139 | NO | Stable (p > 0.01) |
-| `Weekday Name` | Categorical | 0.0001 | N/A | N/A | NO | Uniform calendar day distribution |
-
-**Retrain Decision:** `RETRAIN_REQUIRED`. Drift in respiratory (`R03`), allergy (`R06`), and analgesic (`N02BA`) co-medication patterns necessitated integrating the recent production history.
+| **Day-of-Week Baseline** | `DayOfWeekMeanBaseline` | 2.1865 | 2.8099 | -0.0125 | 63.96% | 40.32% |
+| **Model A (Initial)** | `random_forest` | 2.0391 | 2.6872 | 0.0740 | 62.88% | 37.60% |
+| **Model B (Retrained)** | `random_forest` | 2.0418 | 2.6966 | 0.0675 | 61.17% | 37.65% |
 
 ---
 
-## 2. Before vs. After Retraining Metrics Comparison
+## 3. Paired Bootstrap Statistical Inference (1,000 Resamples)
 
-Evaluated on chronological time-based validation splits (last 20% of dates in each period):
-
-| Model Architecture | Metric | Initial Model (`train.csv` only) | Retrained Model (`train.csv` + `later.csv`) | Absolute Change | Relative Improvement |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Winning Architecture** | **Model Type** | **`ridge_regression`** | **`random_forest`** | **Architecture Shift** | **Non-linear capture** |
-| Best Model | **MAE** | 2.2071 | **2.0736** | -0.1335 | **+6.0% error reduction** |
-| Best Model | **RMSE** | 2.7562 | **2.6894** | -0.0668 | **+2.5% error reduction** |
-| Best Model | **$R^2$** | 0.0556 | **0.0709** | +0.0153 | **+27.5% variance explained** |
-| Best Model | **WAPE** | 45.6% | **39.4%** | -6.2% | **+13.6% relative gain** |
-| Random Forest | MAE | 2.2410 | **2.0736** | -0.1674 | **+7.5% error reduction** |
-| Ridge Regression | MAE | 2.2071 | **2.1051** | -0.1020 | **+4.6% error reduction** |
-| Gradient Boosting | MAE | 2.2632 | **2.0922** | -0.1710 | **+7.6% error reduction** |
-| Naive Baseline (DoW Mean) | MAE | 2.2684 | 2.1668 | -0.1016 | Baseline shift |
+- **MAE(A) minus MAE(B) 95% Confidence Interval**: `[-0.0475, 0.0403]`
+- **MAE(Baseline) minus MAE(Best Model) 95% Confidence Interval**: `[0.0354, 0.2533]`
+- **Formal Decision**: **`no clear difference`**
 
 ---
 
-## 3. Plain-Language Conclusion
-1. **Drift Had a Quantifiable Impact**: Prior to retraining, the model was fitted solely on 2014–2018 data and failed to account for shifting consumption patterns in related categories like aspirin (`N02BA`) and respiratory medications (`R03`).
-2. **Retraining Restored Predictive Accuracy**: Incorporating `later.csv` expanded the dataset to 2,106 days and reduced prediction error across all metrics (MAE decreased from 2.207 to 2.074, and WAPE dropped from 45.6% to 39.4%).
-3. **Model Selection Shifted**: With more recent non-linear interaction patterns available, `RandomForestRegressor` outperformed linear Ridge regression, capturing joint seasonal demand across therapeutic classes.
-4. **Automated Promotion**: The retrained pipeline was registered in the MLflow Model Registry as version 3 and tagged with the alias `@production`, immediately replacing the prior artifact for inference serving.
+## 4. Plain-Language Conclusion
+1. **Statistical Test for Retraining**: The 95% paired bootstrap confidence interval for `MAE(A) - MAE(B)` is `[-0.0475, 0.0403]`. Because this interval spans zero, there is **no statistically significant difference** in accuracy between the model trained on train alone and the model adapted on train + later_a when evaluated on later_b.
+2. **Superiority Over Naive Baseline**: Both Model A and Model B comfortably outperform the naive day-of-week baseline (Baseline MAE: 2.1865 vs. Best Model MAE: 2.0418), with a 95% bootstrap difference of `[0.0354, 0.2533]` confirming solid predictive value.
+3. **Production Deployment Note**: Running `python -m src.train --include-later` refits the chosen pipeline on 100% of available historical data (train + later, 2,106 days). Per rigorous MLOps practices, the honest out-of-sample expected error for production inference is the `later_b` score reported in `reports/retrain_comparison.json`, as in-sample metrics on the concatenated dataset reflect training fit rather than true generalization.

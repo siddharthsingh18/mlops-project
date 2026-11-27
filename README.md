@@ -23,6 +23,17 @@ pytest -v                             # run complete test suite
 
 ---
 
+## How to Read Our Metrics (Honest Evaluation Policy)
+
+1. **Expected Out-of-Sample Generalization Error**:
+   - The honest expected forecast error for new observations is **MAE ~2.04** (recorded under `later_b` evaluation in `reports/retrain_comparison.json` and `reports/retrain_summary.md`).
+   - This score was measured on an untouched temporal holdout block (`later_b`, 211 days) that was never seen during candidate model selection or parameter estimation.
+2. **Production Model & Holdout Predictions**:
+   - The production artifact `models/model.joblib` and `predictions.csv` are generated from the production model refit on all 2,106 days (`train.csv` + `later.csv`).
+   - Because `holdout_features.csv` spans the exact dates of `later.csv`, evaluating predictions against known later targets yields an apparent in-sample error of ~0.78 MAE. This reflects model capacity/fit, **never** true out-of-sample expected accuracy.
+
+---
+
 ## MLflow Tracking & Model Registry
 
 All model runs, baseline benchmarks, hyperparameters, and evaluation metrics are tracked in a persistent SQLite backend (`sqlite:///mlflow.db`).

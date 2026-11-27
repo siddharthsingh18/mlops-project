@@ -1,19 +1,28 @@
 {
   "retrain_decision": "RETRAIN_REQUIRED",
   "retrain_recommended": true,
-  "decision_summary": "Significant distribution shift detected in 3 feature(s): N02BA, R03, R06. Retraining model on concatenated history is strongly recommended.",
-  "thresholds": {
-    "psi_threshold": 0.2,
-    "ks_alpha": 0.01
-  },
-  "reference_rows": 1684,
-  "current_rows": 422,
-  "drifted_columns_count": 3,
-  "drifted_columns": [
+  "decision_summary": "Retraining triggered: 3 feature(s) drifted >= 2 required (N02BA, R03, R06).",
+  "decision_rule_used": "RETRAIN_REQUIRED if (target_drifted and True) OR (count(drifted_features) >= 2) with Bonferroni alpha=0.00125.",
+  "bonferroni_applied": true,
+  "nominal_ks_alpha": 0.01,
+  "effective_ks_alpha": 0.00125,
+  "psi_threshold": 0.2,
+  "min_drifted_features": 2,
+  "target_drift_triggers_retrain": true,
+  "target_drifted": false,
+  "drifted_features_count": 3,
+  "drifted_features": [
     "N02BA",
     "R03",
     "R06"
   ],
+  "all_drifted_columns": [
+    "N02BA",
+    "R03",
+    "R06"
+  ],
+  "reference_rows": 1684,
+  "current_rows": 422,
   "columns": {
     "M01AE": {
       "type": "numeric",
@@ -33,7 +42,7 @@
       "psi_drift": true,
       "ks_drift": true,
       "drifted": true,
-      "drift_reason": "PSI (0.268 > 0.2)"
+      "drift_reason": "PSI (0.268 > 0.2) and KS p-value (5.04e-14 < 1.25e-03)"
     },
     "N02BE": {
       "type": "numeric",
@@ -73,7 +82,7 @@
       "psi_drift": false,
       "ks_drift": true,
       "drifted": true,
-      "drift_reason": "KS p-value (1.79e-07 < 0.01)"
+      "drift_reason": "KS p-value (1.79e-07 < 1.25e-03)"
     },
     "R06": {
       "type": "numeric",
@@ -83,7 +92,7 @@
       "psi_drift": false,
       "ks_drift": true,
       "drifted": true,
-      "drift_reason": "KS p-value (6.82e-05 < 0.01)"
+      "drift_reason": "KS p-value (6.82e-05 < 1.25e-03)"
     },
     "M01AB": {
       "type": "numeric",

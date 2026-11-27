@@ -1,0 +1,172 @@
+schema: '2.0'
+stages:
+  clean:
+    cmd: python -m src.clean
+    deps:
+    - path: data/train.csv
+      hash: md5
+      md5: ba484d603d6959f781c1ac93f49287bb
+      size: 110628
+    - path: src/clean.py
+      hash: md5
+      md5: fb3e059fc3e8b8814a2ab904b3cd32c2
+      size: 9956
+    params:
+      params.yaml:
+        columns:
+          date: datum
+          target: M01AB
+          categorical:
+          - Weekday Name
+          numeric:
+          - M01AE
+          - N02BA
+          - N02BE
+          - N05B
+          - N05C
+          - R03
+          - R06
+        rules:
+          drop_duplicates: true
+          drop_bad_dates: true
+          drop_missing_target: true
+          drop_negative_target: true
+          drop_negative_numeric: true
+          drop_invalid_hours: true
+          clip_target_quantile: 0.999
+          clean_categoricals: true
+          drop_columns:
+          - Hour
+    outs:
+    - path: data/processed/train_clean.csv
+      hash: md5
+      md5: de3574bf65871f47319fb9e4767cbaa6
+      size: 105733
+    - path: reports/clean_report.json
+      hash: md5
+      md5: eb21010fb98bd94ba2822da9854e3d0b
+      size: 385
+  train:
+    cmd: python -m src.train
+    deps:
+    - path: data/processed/train_clean.csv
+      hash: md5
+      md5: de3574bf65871f47319fb9e4767cbaa6
+      size: 105733
+    - path: src/features.py
+      hash: md5
+      md5: a150c37693fcb3efb8df480565f8543b
+      size: 1281
+    - path: src/train.py
+      hash: md5
+      md5: c4c4b770b6c6f8efc82026f55040fafb
+      size: 14498
+    params:
+      params.yaml:
+        columns:
+          date: datum
+          target: M01AB
+          categorical:
+          - Weekday Name
+          numeric:
+          - M01AE
+          - N02BA
+          - N02BE
+          - N05B
+          - N05C
+          - R03
+          - R06
+        mlflow:
+          experiment: pharmacy-daily-sales
+          registered_model: pharmacy-sales-model
+        train:
+          test_fraction: 0.2
+          n_estimators: 200
+          seed: 42
+    outs:
+    - path: models/model.joblib
+      hash: md5
+      md5: 581b98c46f22b091bdc6acd097759c97
+      size: 4026
+    - path: reports/metrics.json
+      hash: md5
+      md5: 4e3ad4b2b72a815b61f4deeec041b3e2
+      size: 763
+  drift:
+    cmd: python -m src.drift
+    deps:
+    - path: data/later.csv
+      hash: md5
+      md5: 16abe23d1dfdaa597df5625f319be1eb
+      size: 27624
+    - path: data/processed/train_clean.csv
+      hash: md5
+      md5: de3574bf65871f47319fb9e4767cbaa6
+      size: 105733
+    - path: src/drift.py
+      hash: md5
+      md5: 0df2a884cbd03e8749997df791cd07b1
+      size: 8310
+    params:
+      params.yaml:
+        drift:
+          psi_threshold: 0.2
+          ks_alpha: 0.01
+          min_drifted_features: 2
+          bonferroni: true
+          target_drift_triggers_retrain: true
+    outs:
+    - path: reports/drift.json
+      hash: md5
+      md5: e7f4e89827daed550b874c21f27219b2
+      size: 2925
+  compare_retrain:
+    cmd: python -m src.compare_retrain
+    deps:
+    - path: data/later.csv
+      hash: md5
+      md5: 16abe23d1dfdaa597df5625f319be1eb
+      size: 27624
+    - path: data/processed/train_clean.csv
+      hash: md5
+      md5: de3574bf65871f47319fb9e4767cbaa6
+      size: 105733
+    - path: src/compare_retrain.py
+      hash: md5
+      md5: 4b4915160881662c6fe4fcdff9793a1e
+      size: 16017
+    params:
+      params.yaml:
+        train:
+          test_fraction: 0.2
+          n_estimators: 200
+          seed: 42
+    outs:
+    - path: reports/retrain_comparison.json
+      hash: md5
+      md5: 4fb27458f64b76348fe066658b1b8729
+      size: 2661
+    - path: reports/retrain_summary.md
+      hash: md5
+      md5: 1df25c95015e76b989c3f07088404981
+      size: 2640
+  predict:
+    cmd: python -m src.predict_holdout
+    deps:
+    - path: data/holdout_features.csv
+      hash: md5
+      md5: 77234419461004d3afae389e2ee967fd
+      size: 25650
+    - path: models/model.joblib
+      hash: md5
+      md5: 581b98c46f22b091bdc6acd097759c97
+      size: 4026
+    - path: src/predict_holdout.py
+      hash: md5
+      md5: 3d24d8c921803caac3c8806007a9892d
+      size: 3181
+    outs:
+    - path: predictions.csv
+      hash: md5
+      md5: a0cb26202b6f975ae10f9b65fbf684f8
+      size: 33269

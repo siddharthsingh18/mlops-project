@@ -7,16 +7,13 @@ This directory contains sales data for pharmaceutical products categorized by th
 ```
 data/
 ├── README.md              # Dataset documentation
-├── salesdaily.csv         # Daily aggregated sales data
+├── train.csv              # Initial training partition (2014-2018, 1,684 records)
+├── later.csv              # Subsequent production partition (2018-2019, 422 records)
+├── holdout_features.csv   # Unlabelled holdout features (422 records)
+├── salesdaily.csv         # Full historical daily aggregated sales data
 ├── salesweekly.csv        # Weekly aggregated sales data
 ├── salesmonthly.csv       # Monthly aggregated sales data
-├── sample_submission.csv  # Sample submission template (Id, Sales)
-├── raw/                   # Immutable raw data copies
-│   ├── salesdaily.csv
-│   ├── salesweekly.csv
-│   ├── salesmonthly.csv
-│   └── sample_submission.csv
-└── processed/             # Directory for preprocessed / engineered features
+└── processed/             # Cleaned datasets and pipeline intermediates
 ```
 
 ---
@@ -25,10 +22,12 @@ data/
 
 | Dataset | Granularity | Records | Date Range | Columns |
 | :--- | :--- | :--- | :--- | :--- |
+| `train.csv` | Daily | 1,684 | 2014-01-02 to 2018-08-12 | 13 |
+| `later.csv` | Daily | 422 | 2018-08-13 to 2019-10-08 | 13 |
+| `holdout_features.csv` | Daily | 422 | 2018-08-13 to 2019-10-08 | 12 |
 | `salesdaily.csv` | Daily | 2,106 | 2014-01-02 to 2019-10-08 | 13 |
 | `salesweekly.csv` | Weekly (Sunday) | 302 | 2014-01-05 to 2019-10-13 | 9 |
 | `salesmonthly.csv` | Monthly (Month-End) | 70 | 2014-01-31 to 2019-10-31 | 9 |
-| `sample_submission.csv` | Submission format | 41,088 | N/A | 2 (`Id`, `Sales`) |
 
 ---
 

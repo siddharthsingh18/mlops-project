@@ -164,3 +164,19 @@ def test_inference_mode_never_drops_rows(cfg):
     assert rep["invalid_hours_dropped"] == 0
     # Negative numeric features clipped at 0 without row drop
     assert (out[num_col] >= 0).all()
+
+
+def test_target_cutoff_uses_provided_train_cutoff(cfg):
+    """Assert that passing target_cutoff clips target at the fixed train cutoff instead of computing a new quantile."""
+    d_col = cfg["columns"]["date"]
+    t_col = cfg["columns"]["target"]
+    df_small = pd.DataFrame({
+        d_col: ["2024-01-01", "2024-01-02", "2024-01-03"],
+        t_col: [10.0, 50.0, 100.0],
+    })
+    # Pass target_cutoff=25.0 explicitly (as from train clean report)
+    out, rep = clean(df_small, cfg, mode="train", target_cutoff=25.0)
+    assert rep["target_clipped_at"] == 25.0
+    assert rep["target_outliers_clipped"] == 2
+    assert out[t_col].max() == 25.0
+

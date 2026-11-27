@@ -190,8 +190,22 @@ def run(cfg: Dict[str, Any], include_later: bool = False, register: bool = True)
     if include_later:
         later_path = Path(cfg["data"]["later"])
         if later_path.exists():
-            later, _ = clean(pd.read_csv(later_path), cfg, mode="train")
+            clean_rep_p = Path("reports/clean_report.json")
+            target_cutoff = None
+            if clean_rep_p.exists():
+                try:
+                    target_cutoff = json.loads(clean_rep_p.read_text()).get("target_clipped_at")
+                except Exception:
+                    pass
+            later, _ = clean(pd.read_csv(later_path), cfg, mode="train", target_cutoff=target_cutoff)
             df = pd.concat([df, later], ignore_index=True)
+        print("\n" + "=" * 78)
+        print("[NOTICE] Running training with --include-later:")
+        print("  The production model is refit on ALL available data (train.csv + later.csv).")
+        print("  In this mode, the model has NO untouched validation score on the combined dataset.")
+        print("  The honest expected out-of-sample error estimate is the later_b score from")
+        print("  reports/retrain_comparison.json (generated via python -m src.compare_retrain).")
+        print("=" * 78 + "\n")
 
     # Sort strictly chronologically
     df = df.sort_values(date_col).reset_index(drop=True)
@@ -317,11 +331,13 @@ def run(cfg: Dict[str, Any], include_later: bool = False, register: bool = True)
         )
 
     # Assign the 'production' alias in MLflow Model Registry
+    registered_version = "1"
     if register:
         client = MlflowClient()
         versions = client.search_model_versions(f"name = '{reg_name}'")
         if versions:
             latest_ver = max(int(v.version) for v in versions)
+            registered_version = str(latest_ver)
             client.set_registered_model_alias(name=reg_name, alias="production", version=str(latest_ver))
             print(f"[MLflow] Set alias 'production' on version {latest_ver} of registered model '{reg_name}'")
 
@@ -337,6 +353,8 @@ def run(cfg: Dict[str, Any], include_later: bool = False, register: bool = True)
         "mape": best_metrics["mape"],
         "wape": best_metrics["wape"],
         "best_model": best_name,
+        "registered_version": registered_version,
+        "model_version": registered_version,
         "all_models": eval_results,
     }
     Path("reports").mkdir(exist_ok=True)

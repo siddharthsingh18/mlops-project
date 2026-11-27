@@ -57,40 +57,40 @@ class PharmacyRecord(BaseModel):
         alias="Weekday Name",
         description="Day of week (Monday through Sunday)",
     )
-    M01AE: float = Field(
-        default=0.0,
+    M01AE: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for M01AE (Propionic acid anti-inflammatory drugs), must be >= 0",
+        description="Sales volume for M01AE (Propionic acid anti-inflammatory drugs), must be >= 0 when provided",
     )
-    N02BA: float = Field(
-        default=0.0,
+    N02BA: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for N02BA (Salicylic acid analgesics/aspirin), must be >= 0",
+        description="Sales volume for N02BA (Salicylic acid analgesics/aspirin), must be >= 0 when provided",
     )
-    N02BE: float = Field(
-        default=0.0,
+    N02BE: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for N02BE (Paracetamol/Anilide analgesics), must be >= 0",
+        description="Sales volume for N02BE (Paracetamol/Anilide analgesics), must be >= 0 when provided",
     )
-    N05B: float = Field(
-        default=0.0,
+    N05B: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for N05B (Anxiolytic psycholeptics), must be >= 0",
+        description="Sales volume for N05B (Anxiolytic psycholeptics), must be >= 0 when provided",
     )
-    N05C: float = Field(
-        default=0.0,
+    N05C: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for N05C (Hypnotic/Sedative psycholeptics), must be >= 0",
+        description="Sales volume for N05C (Hypnotic/Sedative psycholeptics), must be >= 0 when provided",
     )
-    R03: float = Field(
-        default=0.0,
+    R03: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for R03 (Obstructive airway disease drugs), must be >= 0",
+        description="Sales volume for R03 (Obstructive airway disease drugs), must be >= 0 when provided",
     )
-    R06: float = Field(
-        default=0.0,
+    R06: Optional[float] = Field(
+        default=None,
         ge=0.0,
-        description="Sales volume for R06 (Antihistamines for systemic use), must be >= 0",
+        description="Sales volume for R06 (Antihistamines for systemic use), must be >= 0 when provided",
     )
 
     model_config = ConfigDict(populate_by_name=True)
@@ -195,12 +195,21 @@ def get_model():
 @app.get("/health")
 def health():
     """Health check probe for container orchestrators (readiness and liveness)."""
-    model_loaded = _model is not None or Path(MODEL_PATH).exists()
-    return {
-        "status": "ok",
-        "model_loaded": model_loaded,
-        "model_path": MODEL_PATH,
-    }
+    try:
+        get_model()
+        return {
+            "status": "healthy",
+            "model_loaded": True,
+            "model_path": MODEL_PATH,
+        }
+    except Exception:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "unavailable",
+                "model_loaded": False,
+            },
+        )
 
 
 @app.get("/model-info")
@@ -224,10 +233,11 @@ def model_info():
 
     best_model_name = metrics_data.get("best_model", "random_forest")
     best_metrics = metrics_data.get("all_models", {}).get(best_model_name, {})
+    model_version = metrics_data.get("model_version") or metrics_data.get("registered_version") or "production"
 
     return {
         "model_name": PARAMS.get("mlflow", {}).get("registered_model", "pharmacy-sales-model"),
-        "model_version": "production",
+        "model_version": model_version,
         "model_type": best_model_name,
         "target_column": PARAMS.get("columns", {}).get("target", "M01AB"),
         "trained_at": trained_at,

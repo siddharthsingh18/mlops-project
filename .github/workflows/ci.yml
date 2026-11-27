@@ -1,14 +1,63 @@
 name: ci
 on: [push, pull_request]
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements.txt
-      - run: pytest -q
-      - run: docker build -t pharmacy-sales-api .
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run unit test suite
+        run: pytest -q
+
+      - name: Generate synthetic model for CI container build
+        run: python scripts/make_ci_model.py
+
+      - name: Build Docker image
+        run: docker build -t pharmacy-sales-api .
+
+      - name: Model + image smoke test
+        run: |
+          docker run -d --name api-smoke -p 8000:8000 pharmacy-sales-api
+
+          echo "Waiting for /health to become ready..."
+          READY=0
+          for i in $(seq 1 30); do
+            STATUS=$(curl -s http://localhost:8000/health | python3 -c "import sys, json; data=json.load(sys.stdin); print(data.get('status', ''))" 2>/dev/null || true)
+            if [ "$STATUS" = "healthy" ]; then
+              echo "Container is healthy and ready!"
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Container failed readiness check. Container logs:"
+            docker logs api-smoke
+            exit 1
+          fi
+
+          echo "Executing POST /predict smoke test..."
+          RESPONSE=$(curl -s -X POST http://localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"records": [{"datum": "2024-01-02", "Weekday Name": "Tuesday", "M01AE": 2.5, "N02BA": 1.0, "N02BE": 15.0, "N05B": 5.0, "N05C": 0.5, "R03": 3.0, "R06": 1.5}]}')
+          echo "Response: $RESPONSE"
+
+          N_PREDS=$(echo "$RESPONSE" | python3 -c "import sys, json; data=json.load(sys.stdin); print(data.get('n_predictions', 0))")
+          if [ "$N_PREDS" -ne 1 ]; then
+            echo "Smoke test assertion failed: expected 1 prediction, got $N_PREDS"
+            docker logs api-smoke
+            exit 1
+          fi
+
+          echo "Model + image smoke test passed successfully."
+          docker stop api-smoke

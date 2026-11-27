@@ -24,13 +24,31 @@ def load_params(path: str = "params.yaml") -> Dict[str, Any]:
         return yaml.safe_load(f)
 
 
-def clean(df: pd.DataFrame, cfg: Dict[str, Any], mode: str = "train") -> Tuple[pd.DataFrame, Dict[str, Any]]:
+def get_train_target_cutoff(report_path: str = "reports/clean_report.json") -> Optional[float]:
+    """Retrieve the upper target cutoff calculated on training data."""
+    p = Path(report_path)
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            return data.get("target_clipped_at")
+        except Exception:
+            return None
+    return None
+
+
+def clean(
+    df: pd.DataFrame,
+    cfg: Dict[str, Any],
+    mode: str = "train",
+    target_cutoff: Optional[float] = None,
+) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Clean dataset according to named rules in cfg['rules'].
 
     Args:
         df: Input DataFrame (raw or inference payload).
         cfg: Configuration dictionary containing 'columns' and 'rules'.
         mode: "train" (allows row dropping) or "inference" (guarantees len(out) == len(df)).
+        target_cutoff: Optional pre-computed target upper clipping cutoff (e.g. from train.csv).
 
     Returns:
         (clean_df, report): Cleaned DataFrame and dictionary with audit metrics for clean_report.json.
@@ -156,7 +174,10 @@ def clean(df: pd.DataFrame, cfg: Dict[str, Any], mode: str = "train") -> Tuple[p
         # Rule: clip_target_quantile
         q = rules.get("clip_target_quantile")
         if q and target and target in out.columns and len(out):
-            cutoff = float(out[target].quantile(q))
+            if target_cutoff is not None:
+                cutoff = float(target_cutoff)
+            else:
+                cutoff = float(out[target].quantile(q))
             n_clipped = int((out[target] > cutoff).sum())
             report["target_clipped_at"] = cutoff
             report["target_outliers_clipped"] = n_clipped

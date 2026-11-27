@@ -40,7 +40,7 @@ def load_pharma_data(
         pd.DataFrame containing the requested sales time series.
     """
     base_dir = Path(data_dir) if data_dir else DEFAULT_DATA_DIR
-    target_dir = base_dir / "raw" if use_raw else base_dir
+    target_dir = base_dir
 
     filename_map = {
         "daily": "salesdaily.csv",

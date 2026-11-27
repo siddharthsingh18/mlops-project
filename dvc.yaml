@@ -1,15 +1,69 @@
 stages:
   clean:
     cmd: python -m src.clean
-    deps: [src/clean.py, data/train.csv]
-    params: [columns, rules]
-    outs: [data/processed/train_clean.csv]
+    deps:
+      - src/clean.py
+      - data/train.csv
+    params:
+      - columns
+      - rules
+    outs:
+      - data/processed/train_clean.csv:
+          cache: false
     metrics:
-      - reports/clean_report.json: {cache: false}
+      - reports/clean_report.json:
+          cache: false
+
   train:
     cmd: python -m src.train
-    deps: [src/train.py, src/features.py, data/processed/train_clean.csv]
-    params: [columns, train, mlflow]
-    outs: [models/model.joblib]
+    deps:
+      - src/train.py
+      - src/features.py
+      - data/processed/train_clean.csv
+    params:
+      - columns
+      - train
+      - mlflow
+    outs:
+      - models/model.joblib:
+          cache: false
     metrics:
-      - reports/metrics.json: {cache: false}
+      - reports/metrics.json:
+          cache: false
+
+  drift:
+    cmd: python -m src.drift
+    deps:
+      - src/drift.py
+      - data/processed/train_clean.csv
+      - data/later.csv
+    params:
+      - drift
+    metrics:
+      - reports/drift.json:
+          cache: false
+
+  compare_retrain:
+    cmd: python -m src.compare_retrain
+    deps:
+      - src/compare_retrain.py
+      - data/processed/train_clean.csv
+      - data/later.csv
+    params:
+      - train
+    metrics:
+      - reports/retrain_comparison.json:
+          cache: false
+    outs:
+      - reports/retrain_summary.md:
+          cache: false
+
+  predict:
+    cmd: python -m src.predict_holdout
+    deps:
+      - src/predict_holdout.py
+      - models/model.joblib
+      - data/holdout_features.csv
+    outs:
+      - predictions.csv:
+          cache: false
