@@ -10,10 +10,12 @@ data/
 ├── salesdaily.csv         # Daily aggregated sales data
 ├── salesweekly.csv        # Weekly aggregated sales data
 ├── salesmonthly.csv       # Monthly aggregated sales data
+├── sample_submission.csv  # Sample submission template (Id, Sales)
 ├── raw/                   # Immutable raw data copies
 │   ├── salesdaily.csv
 │   ├── salesweekly.csv
-│   └── salesmonthly.csv
+│   ├── salesmonthly.csv
+│   └── sample_submission.csv
 └── processed/             # Directory for preprocessed / engineered features
 ```
 
@@ -26,6 +28,7 @@ data/
 | `salesdaily.csv` | Daily | 2,106 | 2014-01-02 to 2019-10-08 | 13 |
 | `salesweekly.csv` | Weekly (Sunday) | 302 | 2014-01-05 to 2019-10-13 | 9 |
 | `salesmonthly.csv` | Monthly (Month-End) | 70 | 2014-01-31 to 2019-10-31 | 9 |
+| `sample_submission.csv` | Submission format | 41,088 | N/A | 2 (`Id`, `Sales`) |
 
 ---
 
