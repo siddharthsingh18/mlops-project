@@ -1,0 +1,105 @@
+{
+  "retrain_decision": "RETRAIN_REQUIRED",
+  "retrain_recommended": true,
+  "decision_summary": "Significant distribution shift detected in 3 feature(s): N02BA, R03, R06. Retraining model on concatenated history is strongly recommended.",
+  "thresholds": {
+    "psi_threshold": 0.2,
+    "ks_alpha": 0.01
+  },
+  "reference_rows": 1684,
+  "current_rows": 422,
+  "drifted_columns_count": 3,
+  "drifted_columns": [
+    "N02BA",
+    "R03",
+    "R06"
+  ],
+  "columns": {
+    "M01AE": {
+      "type": "numeric",
+      "psi": 0.0149,
+      "ks_statistic": 0.039,
+      "ks_p_value": 0.6661474476718096,
+      "psi_drift": false,
+      "ks_drift": false,
+      "drifted": false,
+      "drift_reason": "none"
+    },
+    "N02BA": {
+      "type": "numeric",
+      "psi": 0.2678,
+      "ks_statistic": 0.214,
+      "ks_p_value": 5.044586822672336e-14,
+      "psi_drift": true,
+      "ks_drift": true,
+      "drifted": true,
+      "drift_reason": "PSI (0.268 > 0.2)"
+    },
+    "N02BE": {
+      "type": "numeric",
+      "psi": 0.0266,
+      "ks_statistic": 0.0453,
+      "ks_p_value": 0.47753486209520035,
+      "psi_drift": false,
+      "ks_drift": false,
+      "drifted": false,
+      "drift_reason": "none"
+    },
+    "N05B": {
+      "type": "numeric",
+      "psi": 0.1423,
+      "ks_statistic": 0.0864,
+      "ks_p_value": 0.012137090389056249,
+      "psi_drift": false,
+      "ks_drift": false,
+      "drifted": false,
+      "drift_reason": "none"
+    },
+    "N05C": {
+      "type": "numeric",
+      "psi": 0.0574,
+      "ks_statistic": 0.0852,
+      "ks_p_value": 0.01389768138701434,
+      "psi_drift": false,
+      "ks_drift": false,
+      "drifted": false,
+      "drift_reason": "none"
+    },
+    "R03": {
+      "type": "numeric",
+      "psi": 0.1477,
+      "ks_statistic": 0.1542,
+      "ks_p_value": 1.7949450523016208e-07,
+      "psi_drift": false,
+      "ks_drift": true,
+      "drifted": true,
+      "drift_reason": "KS p-value (1.79e-07 < 0.01)"
+    },
+    "R06": {
+      "type": "numeric",
+      "psi": 0.0792,
+      "ks_statistic": 0.1227,
+      "ks_p_value": 6.817765634664e-05,
+      "psi_drift": false,
+      "ks_drift": true,
+      "drifted": true,
+      "drift_reason": "KS p-value (6.82e-05 < 0.01)"
+    },
+    "M01AB": {
+      "type": "numeric",
+      "psi": 0.0322,
+      "ks_statistic": 0.0582,
+      "ks_p_value": 0.19341237979863615,
+      "psi_drift": false,
+      "ks_drift": false,
+      "drifted": false,
+      "drift_reason": "none"
+    },
+    "Weekday Name": {
+      "type": "categorical",
+      "psi": 0.0001,
+      "drifted": false,
+      "drift_reason": "none"
+    }
+  }
+}

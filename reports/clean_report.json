@@ -1,17 +1,17 @@
 {
   "mode": "train",
-  "rows_in": 2106,
+  "rows_in": 1684,
   "columns_dropped": [
     "Hour"
   ],
-  "categoricals_cleaned": 2106,
+  "categoricals_cleaned": 1684,
   "duplicates_dropped": 0,
   "bad_dates_dropped": 0,
   "missing_target_dropped": 0,
   "negative_target_dropped": 0,
   "negative_numeric_dropped": 0,
   "invalid_hours_dropped": 0,
-  "target_clipped_at": 16.62749999999999,
-  "target_outliers_clipped": 3,
-  "rows_out": 2106
+  "target_clipped_at": 16.338500000000003,
+  "target_outliers_clipped": 2,
+  "rows_out": 1684
 }
