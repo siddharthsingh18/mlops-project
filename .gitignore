@@ -40,7 +40,9 @@ venv.bak/
 .DS_Store
 
 # Processed data / models
-models/
+models/*.joblib
+!models/.gitkeep
 artifacts/
 mlruns/
+mlflow.db
 wandb/
