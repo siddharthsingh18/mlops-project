@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 import joblib
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -192,6 +192,12 @@ def get_model():
 # -----------------------------------------------------------------------------
 # Endpoints
 # -----------------------------------------------------------------------------
+@app.get("/", include_in_schema=False)
+def root():
+    """Redirect root path to interactive Swagger documentation."""
+    return RedirectResponse(url="/docs")
+
+
 @app.get("/health")
 def health():
     """Health check probe for container orchestrators (readiness and liveness)."""

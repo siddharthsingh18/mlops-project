@@ -28,6 +28,13 @@ def client(cfg, df, monkeypatch):
     return TestClient(main.app)
 
 
+def test_root_redirects_to_docs(client):
+    """Test GET / redirects to Swagger documentation (/docs)."""
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307)
+    assert r.headers["location"] == "/docs"
+
+
 def test_health_endpoint_healthy(client):
     """Test /health returns 200 with model_loaded=True when model is available."""
     r = client.get("/health")
