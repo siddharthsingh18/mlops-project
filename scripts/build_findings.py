@@ -188,6 +188,7 @@ def build_findings(out_path: str = "findings.yaml") -> dict:
                 "seed": retrain_rep["confidence_intervals"]["seed"],
                 "mae_a_minus_mae_b_95_ci": ci_retrain,
                 "mae_baseline_minus_mae_best_95_ci": ci_baseline,
+                "moving_block_bootstrap": retrain_rep["confidence_intervals"].get("moving_block_bootstrap", {}),
                 "conclusion": retrain_rep["conclusion"],
             },
         },

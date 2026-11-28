@@ -9,8 +9,8 @@ stages:
       size: 110628
     - path: src/clean.py
       hash: md5
-      md5: fb3e059fc3e8b8814a2ab904b3cd32c2
-      size: 9956
+      md5: c9dfe8687e4cbabbc569d214d09b66e2
+      size: 10002
     params:
       params.yaml:
         columns:
@@ -133,8 +133,8 @@ stages:
       size: 105733
     - path: src/compare_retrain.py
       hash: md5
-      md5: 4b4915160881662c6fe4fcdff9793a1e
-      size: 16017
+      md5: 0380bee4ce051d1b73aee88904e88d90
+      size: 19225
     params:
       params.yaml:
         train:
@@ -144,12 +144,12 @@ stages:
     outs:
     - path: reports/retrain_comparison.json
       hash: md5
-      md5: 4fb27458f64b76348fe066658b1b8729
-      size: 2661
+      md5: 8e5eb75f98e92fb0113b796b879694b0
+      size: 3141
     - path: reports/retrain_summary.md
       hash: md5
-      md5: 1df25c95015e76b989c3f07088404981
-      size: 2640
+      md5: 2515dfeeb1542ff1df9e36a429c5c151
+      size: 3103
   predict:
     cmd: python -m src.predict_holdout
     deps:

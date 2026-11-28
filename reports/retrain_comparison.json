@@ -117,6 +117,29 @@
       "ci_lower": 0.0354,
       "ci_upper": 0.2533
     },
+    "paired_bootstrap_iid": {
+      "n_resamples": 1000,
+      "mae_a_minus_mae_b_95_ci": [
+        -0.0475,
+        0.0403
+      ],
+      "mae_baseline_minus_mae_best_95_ci": [
+        0.0354,
+        0.2533
+      ]
+    },
+    "moving_block_bootstrap": {
+      "block_length_days": 7,
+      "n_resamples": 1000,
+      "mae_a_minus_mae_b_95_ci": [
+        -0.0453,
+        0.0326
+      ],
+      "mae_baseline_minus_mae_best_95_ci": [
+        0.0363,
+        0.2642
+      ]
+    },
     "conclusion": "no clear difference"
   },
   "conclusion": "no clear difference"

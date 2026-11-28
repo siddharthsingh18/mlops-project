@@ -23,15 +23,21 @@ To prevent data leakage and benchmark performance on an identical, untouched out
 
 ---
 
-## 3. Paired Bootstrap Statistical Inference (1,000 Resamples)
+## 3. Bootstrap Statistical Inference (1,000 Resamples)
 
+### A. Independent (i.i.d.) Paired Bootstrap
 - **MAE(A) minus MAE(B) 95% Confidence Interval**: `[-0.0475, 0.0403]`
 - **MAE(Baseline) minus MAE(Best Model) 95% Confidence Interval**: `[0.0354, 0.2533]`
+
+### B. Moving-Block Bootstrap (7-Day Blocks, Autocorrelation-Preserving)
+- **MAE(A) minus MAE(B) 95% Confidence Interval**: `[-0.0453, 0.0326]`
+- **MAE(Baseline) minus MAE(Best Model) 95% Confidence Interval**: `[0.0363, 0.2642]`
+
 - **Formal Decision**: **`no clear difference`**
 
 ---
 
 ## 4. Plain-Language Conclusion
-1. **Statistical Test for Retraining**: The 95% paired bootstrap confidence interval for `MAE(A) - MAE(B)` is `[-0.0475, 0.0403]`. Because this interval spans zero, there is **no statistically significant difference** in accuracy between the model trained on train alone and the model adapted on train + later_a when evaluated on later_b.
-2. **Superiority Over Naive Baseline**: Both Model A and Model B comfortably outperform the naive day-of-week baseline (Baseline MAE: 2.1865 vs. Best Model MAE: 2.0418), with a 95% bootstrap difference of `[0.0354, 0.2533]` confirming solid predictive value.
+1. **Statistical Test for Retraining**: The 95% paired bootstrap confidence interval for `MAE(A) - MAE(B)` is `[-0.0475, 0.0403]` (i.i.d.) and `[-0.0453, 0.0326]` (7-day moving block). Because both intervals span zero, there is **no statistically significant difference** in accuracy between the model trained on train alone and the model adapted on train + later_a when evaluated on later_b. Accounting for autocorrelation with moving-block bootstrap confirms the exact same finding.
+2. **Superiority Over Naive Baseline**: Both Model A and Model B comfortably outperform the naive day-of-week baseline (Baseline MAE: 2.1865 vs. Best Model MAE: 2.0418), with a 95% bootstrap difference of `[0.0354, 0.2533]` (i.i.d.) and `[0.0363, 0.2642]` (moving-block) confirming solid predictive value.
 3. **Production Deployment Note**: Running `python -m src.train --include-later` refits the chosen pipeline on 100% of available historical data (train + later, 2,106 days). Per rigorous MLOps practices, the honest out-of-sample expected error for production inference is the `later_b` score reported in `reports/retrain_comparison.json`, as in-sample metrics on the concatenated dataset reflect training fit rather than true generalization.

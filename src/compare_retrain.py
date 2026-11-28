@@ -68,11 +68,13 @@ def compute_paired_bootstrap(
     preds_best: np.ndarray,
     n_resamples: int = 1000,
     seed: int = 42,
+    block_length_days: int = 7,
 ) -> Dict[str, Any]:
-    """Compute 95% bootstrap confidence intervals for paired error differences."""
+    """Compute 95% bootstrap confidence intervals using both i.i.d. and moving-block bootstrap."""
     rng = np.random.RandomState(seed)
     n_samples = len(y_true)
 
+    # 1. Independent (i.i.d.) Paired Bootstrap
     diffs_retrain: List[float] = []
     diffs_baseline: List[float] = []
 
@@ -93,11 +95,38 @@ def compute_paired_bootstrap(
     ci_baseline_lower = float(np.percentile(diffs_baseline, 2.5))
     ci_baseline_upper = float(np.percentile(diffs_baseline, 97.5))
 
+    # 2. Moving-Block Bootstrap (MBB) to preserve autocorrelation
+    diffs_retrain_mbb: List[float] = []
+    diffs_baseline_mbb: List[float] = []
+    L = max(1, min(block_length_days, n_samples))
+    K = n_samples - L + 1
+    num_blocks = int(np.ceil(n_samples / L))
+
+    for _ in range(n_resamples):
+        start_indices = rng.randint(0, K, size=num_blocks)
+        sample_indices: List[int] = []
+        for s in start_indices:
+            sample_indices.extend(range(s, s + L))
+        idx_mbb = np.array(sample_indices[:n_samples])
+        y_mbb = y_true[idx_mbb]
+
+        mae_a_mbb = float(np.mean(np.abs(y_mbb - preds_a[idx_mbb])))
+        mae_b_mbb = float(np.mean(np.abs(y_mbb - preds_b[idx_mbb])))
+        mae_base_mbb = float(np.mean(np.abs(y_mbb - preds_base[idx_mbb])))
+        mae_best_mbb = float(np.mean(np.abs(y_mbb - preds_best[idx_mbb])))
+
+        diffs_retrain_mbb.append(mae_a_mbb - mae_b_mbb)
+        diffs_baseline_mbb.append(mae_base_mbb - mae_best_mbb)
+
+    ci_mbb_retrain_lower = float(np.percentile(diffs_retrain_mbb, 2.5))
+    ci_mbb_retrain_upper = float(np.percentile(diffs_retrain_mbb, 97.5))
+    ci_mbb_baseline_lower = float(np.percentile(diffs_baseline_mbb, 2.5))
+    ci_mbb_baseline_upper = float(np.percentile(diffs_baseline_mbb, 97.5))
+
     # Decision rule: based on whether the 95% CI of MAE(A) - MAE(B) excludes 0
-    # MAE(A) - MAE(B) > 0 implies Model B has lower error than Model A.
-    if ci_retrain_lower > 0:
+    if ci_retrain_lower > 0 and ci_mbb_retrain_lower > 0:
         conclusion = "retraining helped"
-    elif ci_retrain_upper < 0:
+    elif ci_retrain_upper < 0 and ci_mbb_retrain_upper < 0:
         conclusion = "retraining hurt"
     else:
         conclusion = "no clear difference"
@@ -116,6 +145,17 @@ def compute_paired_bootstrap(
             "ci_95": [round(ci_baseline_lower, 4), round(ci_baseline_upper, 4)],
             "ci_lower": round(ci_baseline_lower, 4),
             "ci_upper": round(ci_baseline_upper, 4),
+        },
+        "paired_bootstrap_iid": {
+            "n_resamples": n_resamples,
+            "mae_a_minus_mae_b_95_ci": [round(ci_retrain_lower, 4), round(ci_retrain_upper, 4)],
+            "mae_baseline_minus_mae_best_95_ci": [round(ci_baseline_lower, 4), round(ci_baseline_upper, 4)],
+        },
+        "moving_block_bootstrap": {
+            "block_length_days": L,
+            "n_resamples": n_resamples,
+            "mae_a_minus_mae_b_95_ci": [round(ci_mbb_retrain_lower, 4), round(ci_mbb_retrain_upper, 4)],
+            "mae_baseline_minus_mae_best_95_ci": [round(ci_mbb_baseline_lower, 4), round(ci_mbb_baseline_upper, 4)],
         },
         "conclusion": conclusion,
     }
@@ -140,6 +180,10 @@ def generate_summary_markdown(data: Dict[str, Any], out_path: str = "reports/ret
 
     retrain_ci = cis["mae_a_minus_mae_b"]["ci_95"]
     baseline_ci = cis["mae_baseline_minus_mae_best"]["ci_95"]
+    mbb_info = cis.get("moving_block_bootstrap", {})
+    mbb_retrain_ci = mbb_info.get("mae_a_minus_mae_b_95_ci", retrain_ci)
+    mbb_baseline_ci = mbb_info.get("mae_baseline_minus_mae_best_95_ci", baseline_ci)
+    block_len = mbb_info.get("block_length_days", 7)
 
     md_lines = [
         "# Model Retraining & Honest Evaluation Summary",
@@ -171,22 +215,28 @@ def generate_summary_markdown(data: Dict[str, Any], out_path: str = "reports/ret
         "",
         "---",
         "",
-        "## 3. Paired Bootstrap Statistical Inference (1,000 Resamples)",
+        "## 3. Bootstrap Statistical Inference (1,000 Resamples)",
         "",
+        "### A. Independent (i.i.d.) Paired Bootstrap",
         f"- **MAE(A) minus MAE(B) 95% Confidence Interval**: `[{retrain_ci[0]:.4f}, {retrain_ci[1]:.4f}]`",
         f"- **MAE(Baseline) minus MAE(Best Model) 95% Confidence Interval**: `[{baseline_ci[0]:.4f}, {baseline_ci[1]:.4f}]`",
+        "",
+        f"### B. Moving-Block Bootstrap ({block_len}-Day Blocks, Autocorrelation-Preserving)",
+        f"- **MAE(A) minus MAE(B) 95% Confidence Interval**: `[{mbb_retrain_ci[0]:.4f}, {mbb_retrain_ci[1]:.4f}]`",
+        f"- **MAE(Baseline) minus MAE(Best Model) 95% Confidence Interval**: `[{mbb_baseline_ci[0]:.4f}, {mbb_baseline_ci[1]:.4f}]`",
+        "",
         f"- **Formal Decision**: **`{conclusion}`**",
         "",
         "---",
         "",
         "## 4. Plain-Language Conclusion",
-        f"1. **Statistical Test for Retraining**: The 95% paired bootstrap confidence interval for `MAE(A) - MAE(B)` is `[{retrain_ci[0]:.4f}, {retrain_ci[1]:.4f}]`. "
-        + ("Because this interval spans zero, there is **no statistically significant difference** in accuracy between the model trained on train alone and the model adapted on train + later_a when evaluated on later_b."
+        f"1. **Statistical Test for Retraining**: The 95% paired bootstrap confidence interval for `MAE(A) - MAE(B)` is `[{retrain_ci[0]:.4f}, {retrain_ci[1]:.4f}]` (i.i.d.) and `[{mbb_retrain_ci[0]:.4f}, {mbb_retrain_ci[1]:.4f}]` (7-day moving block). "
+        + ("Because both intervals span zero, there is **no statistically significant difference** in accuracy between the model trained on train alone and the model adapted on train + later_a when evaluated on later_b. Accounting for autocorrelation with moving-block bootstrap confirms the exact same finding."
            if conclusion == "no clear difference"
-           else ("Because the interval is strictly positive, retraining demonstrated a statistically significant improvement."
+           else ("Because the intervals are strictly positive, retraining demonstrated a statistically significant improvement."
                  if conclusion == "retraining helped"
                  else "Retraining resulted in degraded performance on later_b.")),
-        f"2. **Superiority Over Naive Baseline**: Both Model A and Model B comfortably outperform the naive day-of-week baseline (Baseline MAE: {m_base['mae']:.4f} vs. Best Model MAE: {m_b['mae']:.4f}), with a 95% bootstrap difference of `[{baseline_ci[0]:.4f}, {baseline_ci[1]:.4f}]` confirming solid predictive value.",
+        f"2. **Superiority Over Naive Baseline**: Both Model A and Model B comfortably outperform the naive day-of-week baseline (Baseline MAE: {m_base['mae']:.4f} vs. Best Model MAE: {m_b['mae']:.4f}), with a 95% bootstrap difference of `[{baseline_ci[0]:.4f}, {baseline_ci[1]:.4f}]` (i.i.d.) and `[{mbb_baseline_ci[0]:.4f}, {mbb_baseline_ci[1]:.4f}]` (moving-block) confirming solid predictive value.",
         "3. **Production Deployment Note**: Running `python -m src.train --include-later` refits the chosen pipeline on 100% of available historical data (train + later, 2,106 days). Per rigorous MLOps practices, the honest out-of-sample expected error for production inference is the `later_b` score reported in `reports/retrain_comparison.json`, as in-sample metrics on the concatenated dataset reflect training fit rather than true generalization.",
     ]
 
@@ -289,15 +339,18 @@ def run_comparison(
     preds_base = base_pipe.predict(X_test)
     results_base = evaluate(y_test, preds_base)
 
-    # 5. Paired Bootstrap
+    # 5. Paired Bootstrap (both i.i.d. and moving-block bootstrap)
+    block_len = int(cfg.get("retrain", {}).get("bootstrap", {}).get("block_length_days", 7))
+    n_resamples = int(cfg.get("retrain", {}).get("bootstrap", {}).get("n_resamples", 1000))
     bootstrap_info = compute_paired_bootstrap(
         y_true=y_test,
         preds_a=best_a_preds,
         preds_b=best_b_preds,
         preds_base=preds_base,
         preds_best=best_b_preds,
-        n_resamples=1000,
+        n_resamples=n_resamples,
         seed=seed,
+        block_length_days=block_len,
     )
 
     report_payload: Dict[str, Any] = {

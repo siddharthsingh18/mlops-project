@@ -181,3 +181,27 @@ def test_bootstrap_decision_logic():
     )
     assert res_neutral["conclusion"] == "no clear difference"
     assert res_neutral["mae_a_minus_mae_b"]["ci_lower"] <= 0 <= res_neutral["mae_a_minus_mae_b"]["ci_upper"]
+
+
+def test_moving_block_bootstrap_presence_and_structure():
+    """Verify compute_paired_bootstrap produces valid moving-block bootstrap fields."""
+    y_true = np.array([3.0, 4.0, 5.0, 6.0, 5.0, 4.0, 3.0] * 10)
+    preds_a = y_true + 0.5
+    preds_b = y_true + 0.4
+    res = compute_paired_bootstrap(
+        y_true=y_true,
+        preds_a=preds_a,
+        preds_b=preds_b,
+        preds_base=preds_a,
+        preds_best=preds_b,
+        n_resamples=100,
+        seed=42,
+        block_length_days=7,
+    )
+    assert "moving_block_bootstrap" in res
+    mbb = res["moving_block_bootstrap"]
+    assert mbb["block_length_days"] == 7
+    assert mbb["n_resamples"] == 100
+    assert len(mbb["mae_a_minus_mae_b_95_ci"]) == 2
+    assert len(mbb["mae_baseline_minus_mae_best_95_ci"]) == 2
+    assert "paired_bootstrap_iid" in res

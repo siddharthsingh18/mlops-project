@@ -48,3 +48,9 @@ drift:
   min_drifted_features: 2
   bonferroni: true
   target_drift_triggers_retrain: true
+
+retrain:
+  bootstrap:
+    n_resamples: 1000
+    seed: 42
+    block_length_days: 7
