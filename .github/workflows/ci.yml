@@ -61,13 +61,3 @@ jobs:
 
           echo "Model + image smoke test passed successfully."
           docker stop api-smoke
-
-      - name: Upload evaluation & prediction artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: submission-artifacts
-          path: |
-            predictions.csv
-            reports/
-            findings.yaml
