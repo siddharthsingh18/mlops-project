@@ -1,13 +1,36 @@
 // Vanilla JS only. No library, no build step.
 // Every function below does one small job, so it can be explained in a viva.
+// All calls use relative paths ("/health", "/predict"), so the page and the
+// API share one origin at http://localhost:8000/ui/ and need no CORS.
 
-// Read the API address from the input box, and drop a trailing slash.
-function getApiBase() {
-  var base = document.getElementById("api-base").value.trim();
-  if (base.endsWith("/")) {
-    base = base.slice(0, -1);
-  }
-  return base;
+// The prediction form, copied field for field from PharmacyRecord in
+// app/main.py. "type" is the HTML input type, "min" is the schema's ge=0.0,
+// "required" is the schema's required field. Nothing here is invented.
+var FIELDS = [
+  { key: "datum", label: "Date (datum, required)", type: "date", required: true },
+  { key: "Weekday Name", label: "Weekday Name", type: "select", required: false,
+    options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
+  { key: "M01AE", label: "M01AE", type: "number", min: 0, required: false },
+  { key: "N02BA", label: "N02BA", type: "number", min: 0, required: false },
+  { key: "N02BE", label: "N02BE", type: "number", min: 0, required: false },
+  { key: "N05B", label: "N05B", type: "number", min: 0, required: false },
+  { key: "N05C", label: "N05C", type: "number", min: 0, required: false },
+  { key: "R03", label: "R03", type: "number", min: 0, required: false },
+  { key: "R06", label: "R06", type: "number", min: 0, required: false }
+];
+
+// The example values, already used as the valid fixture in tests/test_api.py.
+// This is a test fixture, not a row from any CSV.
+var EXAMPLE = {
+  "datum": "2024-01-02",
+  "Weekday Name": "Tuesday",
+  "M01AE": "3.5", "N02BA": "2.1", "N02BE": "25.0",
+  "N05B": "7.0", "N05C": "0.0", "R03": "4.0", "R06": "2.0"
+};
+
+// Turn a schema key into an element id, e.g. "Weekday Name" -> "field-weekday-name".
+function fieldId(key) {
+  return "field-" + key.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 // Put plain text into the page element with this id.
@@ -15,57 +38,125 @@ function showText(id, text) {
   document.getElementById(id).textContent = text;
 }
 
+// Build the form from FIELDS: one label and one input (or select) per field.
+// Number inputs get min="0" from the schema's ge=0.0.
+function buildForm() {
+  var container = document.getElementById("form-fields");
+  for (var i = 0; i < FIELDS.length; i++) {
+    var field = FIELDS[i];
+    var label = document.createElement("label");
+    label.htmlFor = fieldId(field.key);
+    label.textContent = field.label;
+    container.appendChild(label);
+
+    var input;
+    if (field.type === "select") {
+      input = document.createElement("select");
+      var blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "— leave blank —";
+      input.appendChild(blank);
+      for (var j = 0; j < field.options.length; j++) {
+        var option = document.createElement("option");
+        option.textContent = field.options[j];
+        input.appendChild(option);
+      }
+    } else {
+      input = document.createElement("input");
+      input.type = field.type;
+      if (field.type === "number") {
+        input.min = String(field.min);
+        input.step = "any";
+        input.placeholder = "leave blank if unknown";
+      }
+    }
+    input.id = fieldId(field.key);
+    if (field.required) {
+      input.required = true;
+    }
+    container.appendChild(input);
+  }
+}
+
+// Show the error box with one message and, for 422, one line per bad field.
+function showError(text, items) {
+  showText("error-text", text);
+  var list = document.getElementById("error-list");
+  list.innerHTML = "";
+  for (var i = 0; i < (items || []).length; i++) {
+    var li = document.createElement("li");
+    li.textContent = items[i];
+    list.appendChild(li);
+  }
+  document.getElementById("error-box").hidden = false;
+}
+
+// Hide the error box.
+function hideError() {
+  document.getElementById("error-box").hidden = true;
+  showText("error-text", "");
+  document.getElementById("error-list").innerHTML = "";
+}
+
+// Show the exact JSON that was sent and the exact JSON that came back.
+function showRaw(request, response) {
+  showText("raw-json-text", "Request:\n" + JSON.stringify(request, null, 2)
+    + "\n\nResponse:\n" + JSON.stringify(response, null, 2));
+}
+
 // Ask the API if it is up, then ask what model it is serving.
-// If either call fails, say so. Never invent a healthy status.
-async function checkApi() {
+// Same origin, so this is a plain fetch, not a cross-origin call.
+// If the model is not loaded, Predict is disabled and the reason is shown.
+async function checkStatus() {
+  var predictButton = document.getElementById("predict-button");
   showText("health-text", "Checking…");
   showText("model-text", "");
   try {
-    var health = await fetch(getApiBase() + "/health");
+    var health = await fetch("/health");
     var healthData = await health.json();
     if (!health.ok) {
-      showText("health-text", "API is not healthy: " + health.status + " " + healthData.status);
+      showText("health-text", "Model not loaded — the API is up, but "
+        + "models/model.joblib is missing or failed to load (503). "
+        + "Predict is disabled until a model is built and the API is restarted.");
+      predictButton.disabled = true;
       return;
     }
     showText("health-text", "API healthy. Model loaded: " + healthData.model_loaded);
 
-    var info = await fetch(getApiBase() + "/model-info");
+    var info = await fetch("/model-info");
     var infoData = await info.json();
     if (!info.ok) {
       showText("model-text", "Model info failed: " + info.status);
+      predictButton.disabled = false;
       return;
     }
     showText("model-text", "Model: " + infoData.model_name + " v" + infoData.model_version
-      + " (" + infoData.model_type + "), target " + infoData.target_column);
+      + " (" + infoData.model_type + "), target " + infoData.target_column
+      + ", trained at " + infoData.trained_at);
+    predictButton.disabled = false;
   } catch (err) {
-    showText("health-text", "Cannot reach the API at " + getApiBase()
-      + ". Start it first (see README). Error: " + err.message);
+    showText("health-text", "Cannot reach the API. This page was loaded "
+      + "from the same server, so the API may have stopped — restart it with: "
+      + "uvicorn app.main:app --reload. Error: " + err.message);
+    predictButton.disabled = true;
   }
 }
 
 // Build one record for POST /predict.
-// Empty numbers are left out, so the backend median imputer handles them.
-// Sending 0 instead would wrongly mean "zero sales that day".
+// Empty optional fields become null, never 0. The model's median imputer
+// fills nulls (src/train.py, SimpleImputer strategy="median"), and
+// tests/test_api.py sends N02BA: null and expects 200.
 function buildRecord() {
   var record = {};
-  record.datum = document.getElementById("datum").value;
-  var weekday = document.getElementById("weekday").value;
-  if (weekday) {
-    record["Weekday Name"] = weekday;
-  }
-  var fields = [
-    ["M01AE", "m01ae"],
-    ["N02BA", "n02ba"],
-    ["N02BE", "n02be"],
-    ["N05B", "n05b"],
-    ["N05C", "n05c"],
-    ["R03", "r03"],
-    ["R06", "r06"]
-  ];
-  for (var i = 0; i < fields.length; i++) {
-    var value = document.getElementById(fields[i][1]).value;
-    if (value !== "") {
-      record[fields[i][0]] = Number(value);
+  for (var i = 0; i < FIELDS.length; i++) {
+    var field = FIELDS[i];
+    var value = document.getElementById(fieldId(field.key)).value;
+    if (field.type === "number") {
+      record[field.key] = (value === "") ? null : Number(value);
+    } else if (value === "") {
+      record[field.key] = null;
+    } else {
+      record[field.key] = value;
     }
   }
   return record;
@@ -74,45 +165,73 @@ function buildRecord() {
 // Send the form to POST /predict and show only what the API returns.
 async function submitPredict(event) {
   event.preventDefault();
-  showText("error-text", "");
+  hideError();
+  var record = buildRecord();
+  if (!record.datum) {
+    showText("result-text", "No prediction.");
+    showError("datum: a date is required. Pick a date, then press Predict M01AB.");
+    return;
+  }
+  var payload = { records: [record] };
   showText("result-text", "Predicting…");
+  showRaw(payload, "Waiting for the API…");
+  var response, data;
   try {
-    var response = await fetch(getApiBase() + "/predict", {
+    response = await fetch("/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ records: [buildRecord()] })
+      body: JSON.stringify(payload)
     });
-    var data = await response.json();
-    if (!response.ok) {
-      showText("result-text", "No prediction.");
-      showText("error-text", "API returned " + response.status + ": "
-        + JSON.stringify(data.detail || data));
-      return;
+    try {
+      data = await response.json();
+    } catch (err) {
+      data = {};
     }
-    showText("result-text", "Predicted M01AB: " + data.predictions[0]
-      + "  (n_predictions: " + data.n_predictions + ")");
   } catch (err) {
     showText("result-text", "No prediction.");
-    showText("error-text", "Cannot reach the API at " + getApiBase() + ". Error: " + err.message);
+    showError("Cannot reach the API. Restart it with: uvicorn app.main:app --reload. Error: " + err.message);
+    showRaw(payload, { error: err.message });
+    return;
   }
+  showRaw(payload, data);
+  if (!response.ok) {
+    showText("result-text", "No prediction.");
+    if (response.status === 422) {
+      // The API returns errors[] with loc like ["body", "records", 0, "M01AE"].
+      // The last part of loc is the field name the user can fix.
+      var items = [];
+      var errors = data.errors || [];
+      for (var i = 0; i < errors.length; i++) {
+        var loc = errors[i].loc || [];
+        var fieldName = loc.length ? String(loc[loc.length - 1]) : "record";
+        items.push(fieldName + ": " + errors[i].msg);
+      }
+      showError("The API rejected these fields (422). Fix them and try again.", items);
+    } else if (response.status === 503) {
+      showError("Model not loaded (503): " + (data.detail || "models/model.joblib is missing or failed to load."));
+      document.getElementById("predict-button").disabled = true;
+    } else {
+      showError("API returned " + response.status + ": " + (data.detail || JSON.stringify(data)));
+    }
+    return;
+  }
+  showText("result-text", "Predicted M01AB: " + data.predictions[0]
+    + "  (n_predictions: " + data.n_predictions
+    + ", target: " + data.target_column + ")");
 }
 
-// Fill the form with the valid example already used in tests/test_api.py.
-// This is a test fixture, not a row from any CSV.
+// Fill the form with the valid example from tests/test_api.py.
 function fillExample() {
-  document.getElementById("datum").value = "2024-01-02";
-  document.getElementById("weekday").value = "Tuesday";
-  document.getElementById("m01ae").value = "3.5";
-  document.getElementById("n02ba").value = "2.1";
-  document.getElementById("n02be").value = "25.0";
-  document.getElementById("n05b").value = "7.0";
-  document.getElementById("n05c").value = "0.0";
-  document.getElementById("r03").value = "4.0";
-  document.getElementById("r06").value = "2.0";
-  showText("error-text", "");
+  for (var i = 0; i < FIELDS.length; i++) {
+    var key = FIELDS[i].key;
+    document.getElementById(fieldId(key)).value = EXAMPLE[key] || "";
+  }
+  hideError();
   showText("result-text", "Example filled. Press Predict M01AB.");
 }
 
-document.getElementById("check-button").addEventListener("click", checkApi);
+buildForm();
+checkStatus();
+document.getElementById("check-button").addEventListener("click", checkStatus);
 document.getElementById("predict-form").addEventListener("submit", submitPredict);
 document.getElementById("example-button").addEventListener("click", fillExample);

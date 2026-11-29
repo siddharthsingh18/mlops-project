@@ -4,42 +4,44 @@ Vanilla HTML/CSS/JS only. No build step, no npm, no CDN, no framework.
 Open the files and read them top to bottom; every line is meant to be
 explainable in a viva.
 
+The page is served by the same FastAPI app, at `/ui` — one server,
+one origin, so the browser needs no CORS. `app/main.py` mounts this
+folder with `StaticFiles`, and the `Dockerfile` copies it into the
+image with `COPY frontend/ frontend/`.
+
 ## Files
 
-- `index.html` — page structure only. Sections: API connection, predict
-  form, honest metrics, pipeline. No prediction logic lives here.
-- `style.css` — plain CSS only. Layout, fonts, form spacing.
-- `app.js` — plain JS only. `fetch` calls to the API, form reading,
-  and showing the result. Functions: `getApiBase`, `showText`,
-  `checkApi`, `buildRecord`, `submitPredict`, `fillExample`.
+- `index.html` — page structure only. Sections: status bar, predict
+  form, result card, raw JSON panel, honest metrics, pipeline.
+  No prediction logic lives here.
+- `style.css` — plain CSS only. Layout, fonts, form spacing, plus the
+  status bar, result card, error box, and raw JSON panel.
+- `app.js` — plain JS only. Functions: `fieldId`, `showText`,
+  `buildForm`, `showError`, `hideError`, `showRaw`, `checkStatus`,
+  `buildRecord`, `submitPredict`, `fillExample`. `FIELDS` is the form,
+  copied field for field from `PharmacyRecord` in `app/main.py`.
 - `README.md` — this file.
 
-## Run it (two terminals)
+## Run it (one terminal)
 
-Terminal 1 — start the API from the repo root:
+From the repo root:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-If `/health` returns 503, the model file is missing. Build a local
+Then open http://localhost:8000/ui/ in a browser.
+Click "Check status", then "Fill example", then "Predict M01AB".
+
+If `/health` returns 503, the model file is missing. The status bar
+says "Model not loaded" and Predict is disabled. Build a local
 model first with the repo's own script (see `.github/workflows/ci.yml`
 for how CI does this), then restart the API. Do not fake a prediction.
 
-Terminal 2 — serve this folder (any static server works, no build):
-
-```bash
-cd frontend
-python3 -m http.server 5173
-```
-
-Then open http://localhost:5173 in a browser.
-Click "Check API", then "Fill example", then "Predict M01AB".
-
-## What it calls
+## What it calls (same origin, relative paths)
 
 - `GET /health` — is the API up and is the model loaded?
-- `GET /model-info` — model name, version, type, target column.
+- `GET /model-info` — model name, version, type, target column, trained at.
 - `POST /predict` — body `{"records": [{...}]}`. One record in,
   one prediction out. The API contract is in `app/main.py` and
   `tests/test_api.py`.
@@ -48,13 +50,23 @@ If the API is down, the page says so. It never shows a made-up number.
 
 ## Form notes (viva points)
 
+- The form is built by `buildForm()` from the `FIELDS` list in
+  `app.js`, which mirrors `PharmacyRecord`: `datum` (required date),
+  `Weekday Name` (optional select), and `M01AE`, `N02BA`, `N02BE`,
+  `N05B`, `N05C`, `R03`, `R06` (optional numbers, `min=0` from
+  the schema's `ge=0.0`).
 - `datum` is required. The API rejects a record without it (422).
-- Numbers must be >= 0. The API rejects negatives (422).
-- Blank numbers are left out of the request. The backend then uses
-  median imputation. Sending 0 would wrongly mean zero sales.
+- Numbers must be >= 0. The API rejects negatives (422), and the
+  page lists which field failed.
+- Blank numbers are sent as `null`, never 0. The model's median
+  imputer fills nulls (`src/train.py`, `SimpleImputer`,
+  `strategy="median"`). `tests/test_api.py` sends `N02BA: None`
+  and expects 200. Sending 0 would wrongly mean zero sales.
 - The example button uses the valid fixture from `tests/test_api.py`
   (2024-01-02, Tuesday, M01AE 3.5, N02BA 2.1, N02BE 25.0, N05B 7.0,
   N05C 0.0, R03 4.0, R06 2.0). It is not a row from any CSV.
+- The raw JSON panel (`<details>`) shows the exact request JSON sent
+  and the exact response JSON received, for every attempt.
 
 ## Honest numbers (do not reword these)
 
@@ -65,8 +77,11 @@ If the API is down, the page says so. It never shows a made-up number.
 - Drift: RETRAIN_REQUIRED, N02BA/R03/R06 drifted, but 84.62% of
   historical windows also triggered — `reports/drift.json`.
 
-## What this demo does NOT change
+## What this change touches
 
-`src/`, `dvc.yaml`, `params.yaml`, `reports/`, `predictions.csv`,
-`findings.yaml`, `data/*.csv`, `app/main.py`. Only files under
-`frontend/` are new on branch `frontend-demo`.
+- `frontend/` — the demo UI (this change).
+- `app/main.py` — only the `StaticFiles` import and the `/ui` mount.
+- `Dockerfile` — only the `COPY frontend/ frontend/` line.
+
+It does NOT change `src/`, `dvc.yaml`, `params.yaml`, `reports/`,
+`predictions.csv`, `findings.yaml`, or `data/*.csv`.

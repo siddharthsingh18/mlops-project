@@ -10,60 +10,43 @@
   <main>
     <h1>G145 · Pharmacy Daily Sales — MLOps Demo</h1>
     <p>SCSE3040 · MP139 · Target: <strong>M01AB</strong> · Group G145</p>
-    <p>This page is only a demo front end. It calls the FastAPI app in
-      <code>app/main.py</code>. It never predicts by itself, and it never
-      shows a number the API did not return.</p>
+    <p>This page is served by the same FastAPI app, at <code>/ui</code>,
+      so the page and the API share one origin and need no CORS.
+      The page never predicts by itself, and it never shows a number
+      the API did not return.</p>
 
-    <section>
-      <h2>1. API connection</h2>
-      <label for="api-base">API base URL</label>
-      <input id="api-base" type="text" value="http://localhost:8000">
-      <button id="check-button" type="button">Check API</button>
-      <p id="health-text">Not checked yet. Start the API first — see README.</p>
+    <section id="status">
+      <h2>1. Status</h2>
+      <p id="health-text">Not checked yet.</p>
       <p id="model-text"></p>
+      <button id="check-button" type="button">Check status</button>
     </section>
 
     <section>
       <h2>2. Predict one day</h2>
       <p>Fill in the date and the other drug sales for that day.
-        Leave a number blank if you do not know it — the API fills
-        blanks with the median, it does not treat them as zero.</p>
+        Leave a number blank if you do not know it — the page sends
+        <code>null</code>, and the model's median imputer fills it.
+        It never sends 0 for a blank, because 0 would wrongly mean
+        "zero sales that day". The form below is built from the
+        <code>PharmacyRecord</code> schema in <code>app/main.py</code>.</p>
+      <noscript><p class="error">This form is built by app.js — enable JavaScript to use it.</p></noscript>
       <form id="predict-form">
-        <label for="datum">Date (datum, required)</label>
-        <input id="datum" type="date" required>
-
-        <label for="weekday">Weekday Name</label>
-        <select id="weekday">
-          <option value="">— leave blank —</option>
-          <option>Monday</option>
-          <option>Tuesday</option>
-          <option>Wednesday</option>
-          <option>Thursday</option>
-          <option>Friday</option>
-          <option>Saturday</option>
-          <option>Sunday</option>
-        </select>
-
-        <label for="m01ae">M01AE</label>
-        <input id="m01ae" type="number" min="0" step="any" placeholder="e.g. 3.5">
-        <label for="n02ba">N02BA</label>
-        <input id="n02ba" type="number" min="0" step="any" placeholder="e.g. 2.1">
-        <label for="n02be">N02BE</label>
-        <input id="n02be" type="number" min="0" step="any" placeholder="e.g. 25.0">
-        <label for="n05b">N05B</label>
-        <input id="n05b" type="number" min="0" step="any" placeholder="e.g. 7.0">
-        <label for="n05c">N05C</label>
-        <input id="n05c" type="number" min="0" step="any" placeholder="e.g. 0.0">
-        <label for="r03">R03</label>
-        <input id="r03" type="number" min="0" step="any" placeholder="e.g. 4.0">
-        <label for="r06">R06</label>
-        <input id="r06" type="number" min="0" step="any" placeholder="e.g. 2.0">
-
-        <button type="submit">Predict M01AB</button>
+        <div id="form-fields"></div>
+        <button id="predict-button" type="submit">Predict M01AB</button>
         <button id="example-button" type="button">Fill example</button>
       </form>
-      <p id="result-text">No prediction yet.</p>
-      <p id="error-text" class="error"></p>
+      <div id="result-card">
+        <p id="result-text">No prediction yet.</p>
+      </div>
+      <div id="error-box" class="error" hidden>
+        <p id="error-text"></p>
+        <ul id="error-list"></ul>
+      </div>
+      <details>
+        <summary>Raw JSON request / response</summary>
+        <pre id="raw-json-text">No request yet.</pre>
+      </details>
     </section>
 
     <section>

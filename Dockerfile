@@ -12,6 +12,7 @@ COPY src/ src/
 COPY app/ app/
 COPY models/ models/
 COPY reports/ reports/
+COPY frontend/ frontend/
 
 # Set ownership to appuser and switch user
 RUN chown -R appuser:appuser /srv

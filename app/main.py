@@ -4,6 +4,7 @@ Endpoints:
   - GET /health: Health probe for Kubernetes and Docker.
   - GET /model-info: Returns model version, architecture, target column, and trained-at timestamp.
   - POST /predict: Validates input records with Pydantic schema and returns model predictions.
+  - GET /ui: Serves the vanilla demo UI (frontend/) from the same origin, so no CORS is needed.
 
 Observability:
   Every incoming request is logged to stdout as a structured JSON line containing
@@ -21,6 +22,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 import joblib
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -37,6 +39,11 @@ app = FastAPI(
     description="Production inference service for ATC drug sales forecasting (SCSE3040 - MP139).",
     version="1.0.0",
 )
+
+# Serve the vanilla demo UI at /ui, same origin as the API, so the
+# browser needs no CORS. Directory is relative to the repo root,
+# the same way MODEL_PATH ("models/model.joblib") is.
+app.mount("/ui", StaticFiles(directory="frontend", html=True), name="ui")
 
 _model: Optional[Any] = None
 

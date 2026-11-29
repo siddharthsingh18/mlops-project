@@ -74,3 +74,65 @@ code {
   color: #a00;
   font-weight: bold;
 }
+
+/* Status bar: plain text, no colour-only meaning. */
+#status p {
+  margin: 4px 0;
+}
+
+/* Result card: one bordered box, only a real API answer goes in it. */
+#result-card {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #f0f7f0;
+}
+
+#result-card p {
+  margin: 0;
+}
+
+/* Error box: message plus one line per bad field (422). */
+#error-box {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #a00;
+  border-radius: 4px;
+  background: #fdf0f0;
+}
+
+#error-box p {
+  margin: 0 0 8px 0;
+}
+
+#error-box ul {
+  margin: 0;
+}
+
+/* Raw JSON panel: the exact request and response, in monospace. */
+details {
+  margin-top: 16px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 12px;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+
+pre {
+  background: #f0f0f0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+
+/* A disabled Predict button means the model is not loaded, not a bug. */
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
