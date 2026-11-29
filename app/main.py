@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 import joblib
 import pandas as pd
@@ -44,6 +45,27 @@ app = FastAPI(
 # browser needs no CORS. Directory is relative to the repo root,
 # the same way MODEL_PATH ("models/model.joblib") is.
 app.mount("/ui", StaticFiles(directory="frontend", html=True), name="ui")
+
+
+class SPAStaticFiles(StaticFiles):
+    """Serve the React entry point for extensionless client-side routes."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or Path(path).suffix:
+                raise
+            return await super().get_response("index.html", scope)
+
+
+react_dist = Path(__file__).resolve().parents[1] / "frontend-react" / "dist"
+app.mount(
+    "/app",
+    SPAStaticFiles(directory=str(react_dist), html=True, check_dir=False),
+    name="react-ui",
+)
+
 
 _model: Optional[Any] = None
 

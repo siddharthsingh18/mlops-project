@@ -3,4 +3,7 @@ data/
 mlruns/
 mlflow.db
 tests/
+frontend-react/node_modules/
+frontend-react/dist/
+frontend-react/public/demo-summary.json
 __pycache__/

@@ -2,6 +2,29 @@ name: ci
 on: [push, pull_request]
 
 jobs:
+  frontend-react:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.2"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+
+      - name: Install pinned frontend dependencies
+        run: npm --prefix frontend-react ci --ignore-scripts --no-audit --no-fund
+
+      - name: Typecheck React frontend
+        run: npm --prefix frontend-react run typecheck
+
+      - name: Test React frontend
+        run: npm --prefix frontend-react test
+
+      - name: Build React frontend
+        run: npm --prefix frontend-react run build
+
   test-and-build:
     runs-on: ubuntu-latest
     steps:

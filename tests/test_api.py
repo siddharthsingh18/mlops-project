@@ -43,6 +43,41 @@ def test_ui_serves_demo_page(client):
     assert "G145 Pharmacy Daily Sales" in r.text
 
 
+def test_react_app_serves_index_static_assets_and_deep_links(client, tmp_path, monkeypatch):
+    """React UI files and extensionless client routes are served from the built dist."""
+    dist = tmp_path / "dist"
+    assets = dist / "assets"
+    assets.mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>React demo</title>", encoding="utf-8")
+    (assets / "app.css").write_text("body { color: black; }", encoding="utf-8")
+    (dist / "demo-summary.json").write_text(
+        '{"metrics":{"mae":1},"drift":{"verdict":"synthetic"}}',
+        encoding="utf-8",
+    )
+    static_app = next(route.app for route in main.app.routes if getattr(route, "name", "") == "react-ui")
+    monkeypatch.setattr(static_app, "directory", str(dist))
+    monkeypatch.setattr(static_app, "all_directories", [str(dist)])
+
+    root = client.get("/app/")
+    deep_link = client.get("/app/forecast")
+    static_file = client.get("/app/assets/app.css")
+    summary_file = client.get("/app/demo-summary.json")
+    missing_asset = client.get("/app/assets/missing.js")
+
+    assert root.status_code == 200
+    assert root.headers["content-type"].startswith("text/html")
+    assert "React demo" in root.text
+    assert deep_link.status_code == 200
+    assert deep_link.headers["content-type"].startswith("text/html")
+    assert "React demo" in deep_link.text
+    assert static_file.status_code == 200
+    assert static_file.headers["content-type"].startswith("text/css")
+    assert summary_file.status_code == 200
+    assert summary_file.headers["content-type"].startswith("application/json")
+    assert summary_file.json()["metrics"]["mae"] == 1
+    assert missing_asset.status_code == 404
+
+
 def test_health_endpoint_healthy(client):
     """Test /health returns 200 with model_loaded=True when model is available."""
     r = client.get("/health")

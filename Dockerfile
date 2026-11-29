@@ -1,3 +1,12 @@
+FROM node:22.22.2-alpine AS frontend-build
+WORKDIR /build
+
+COPY frontend-react/package.json frontend-react/package-lock.json frontend-react/
+RUN npm --prefix frontend-react ci --ignore-scripts --no-audit --no-fund
+COPY frontend-react/ frontend-react/
+COPY reports/ reports/
+RUN npm --prefix frontend-react run build
+
 FROM python:3.12-slim
 WORKDIR /srv
 
@@ -13,6 +22,7 @@ COPY app/ app/
 COPY models/ models/
 COPY reports/ reports/
 COPY frontend/ frontend/
+COPY --from=frontend-build /build/frontend-react/dist/ frontend-react/dist/
 
 # Set ownership to appuser and switch user
 RUN chown -R appuser:appuser /srv

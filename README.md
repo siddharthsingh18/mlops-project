@@ -159,6 +159,51 @@ If the status bar says "Model not loaded", `models/model.joblib` is missing
 
 ---
 
+## Demo UI (React)
+
+The React demonstration is served by the same FastAPI application at
+http://localhost:8000/app/. Its static production bundle is built from
+`frontend-react/` in the Docker build; the existing vanilla demonstration at
+`/ui/` is preserved. To run the React UI locally, start FastAPI and then run
+`cd frontend-react && npm ci --ignore-scripts && npm run dev` in a second
+terminal. Vite proxies `/health`, `/model-info`, and `/predict` to port 8000.
+
+The UI includes single prediction, a 1–14 day forecast with a UTC-derived
+weekday and accessible inline SVG/table, browser-only batch CSV validation and
+chunked prediction, plus model and drift reporting generated from existing
+report JSON. It labels outputs as model predictions, not observed sales, and
+uses `null` for blank optional numeric inputs. Read
+[frontend-react/README.md](./frontend-react/README.md) for dependency pins,
+test/build commands, manual checks, and viva answers.
+
+### Viva questions — React demo
+
+1. **Why React Query?** It manages server state such as API health and model
+   metadata separately from form state, with loading and error states.
+2. **Why same origin?** FastAPI serves the bundle at `/app`, and relative API
+   requests share the API's origin, so no CORS setup is needed.
+3. **What does `null` mean?** An optional feature was not supplied; it is
+   distinct from a measured value of zero.
+4. **How are errors handled?** The client validates response shapes and
+   returns typed validation, unavailable, network, or timeout results; 422
+   field details return focus to the failing field.
+5. **What does the forecast show?** Model predictions for consecutive dates
+   using unknown drug inputs; they are not observed sales.
+6. **How is weekday calculated?** UTC date math maps `getUTCDay()` to pandas'
+   Monday-zero convention and displays the matching weekday name.
+7. **What does batch mode do?** It parses schema-shaped CSV in memory,
+   validates rows, submits valid chunks, and offers a results download.
+8. **Does batch data persist?** The page does not save rows to browser storage
+   or log their contents; submitted rows are sent to the same-origin API.
+9. **How are metrics kept in sync?** A build script selects reported fields
+   directly from the metrics and drift JSON; missing files or fields fail the
+   build instead of substituting invented values.
+10. **What can the UI not guarantee?** It cannot guarantee that model output
+    is accurate, reflects observed sales, or that the deployed model/data are
+    current.
+
+---
+
 ## Stages → Files
 | Stage | Description | Where |
 |---|---|---|
