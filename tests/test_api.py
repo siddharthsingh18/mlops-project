@@ -5,6 +5,7 @@ Validates:
   - GET /model-info: metadata, registered version, target column, 503 when missing
   - POST /predict: valid schema, missing optional fields (imputer), rejection of negatives/empty,
     and strict N-in/N-out row contract.
+  - GET /ui/: serves the demo page (StaticFiles mount) with the page title.
 """
 
 from pathlib import Path
@@ -33,6 +34,13 @@ def test_root_redirects_to_docs(client):
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (302, 307)
     assert r.headers["location"] == "/docs"
+
+
+def test_ui_serves_demo_page(client):
+    """Test GET /ui/ serves the demo page (StaticFiles mount) with the page title."""
+    r = client.get("/ui/")
+    assert r.status_code == 200
+    assert "G145 Pharmacy Daily Sales" in r.text
 
 
 def test_health_endpoint_healthy(client):
