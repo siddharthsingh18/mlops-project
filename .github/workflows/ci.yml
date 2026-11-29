@@ -46,6 +46,13 @@ jobs:
             exit 1
           fi
 
+          echo "Checking GET /ui/ serves the demo page..."
+          if ! curl -s -f http://localhost:8000/ui/ | grep -q "G145 Pharmacy Daily Sales"; then
+            echo "Smoke test failed: /ui/ did not return the demo page"
+            docker logs api-smoke
+            exit 1
+          fi
+
           echo "Executing POST /predict smoke test..."
           RESPONSE=$(curl -s -X POST http://localhost:8000/predict \
             -H "Content-Type: application/json" \
