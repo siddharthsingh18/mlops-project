@@ -65,7 +65,7 @@
 
 **Q10: What did your false-alarm audit find when testing historical data?**  
 **A:**  
-*Plain language answer:* "We ran `scripts/drift_false_alarm_check.py` on 26 rolling 422-row historical windows in `train.csv`. 22 out of 26 windows—84.62%—triggered the drift alert. This proved that pharmaceutical demand naturally shifts across seasons, so a statistical drift alarm alone cannot be trusted blindly without empirical out-of-sample validation."  
+*Plain language answer:* "We ran `scripts/drift_false_alarm_check.py` on 26 rolling 422-row historical windows in `train.csv`. 22 out of 26 windows (84.62%) triggered the retraining rule: 12 windows triggered because the target column `M01AB` drifted, while the remaining 10 triggered because $\ge 2$ features drifted simultaneously (most frequently `N02BE` in 18 windows and `N05B` in 16 windows). However, our two-sample KS and PSI tests only measure distribution divergence and cannot attribute these shifts strictly to seasonality versus long-term trend, pricing changes, or sample variance. This limitation demonstrates why statistical drift alarms cannot trigger automatic retraining without out-of-sample holdout verification."  
 *Evidence / Citation:* `reports/drift_false_alarm.json` (`"trigger_rate": 0.8462`, `"windows_tested": 26`) and `findings.yaml#L143-L147`.
 
 ---
@@ -110,6 +110,6 @@
 3. **Why missing numeric fields in the API schema default to `None` instead of `0.0`:**  
    Defaulting to `0.0` silently treated missing inputs as zero pharmacy sales, distorting demand. Setting `Optional[float] = None` preserves `NaN` through `src/clean.py`, allowing our scikit-learn `SimpleImputer(strategy="median")` to fill missing values with historical medians.
 4. **Why drift triggered on 84.6% of historical windows without real model degradation:**  
-   Retail pharmaceutical sales fluctuate with seasonal illness and supply patterns. Statistical tests (KS/PSI) detect distribution shifts even when the relationship between features and target remains intact. Statistical drift must be validated with out-of-sample performance checks before triggering costly retraining.
+   Out of 26 historical windows, 22 triggered: 12 due to target `M01AB` distribution shifts and 10 due to $\ge 2$ features shifting (predominantly `N02BE` and `N05B`). Two-sample tests (KS/PSI) detect distribution divergence regardless of cause, but cannot prove whether the driver is seasonality, trend, or variance. Therefore, drift alerts indicate distribution change, not degraded accuracy, and must be validated against holdout error before retraining.
 5. **How we solved the DVC credential dilemma in CI:**  
    Automated CI environments lack private DVC remote credentials. We decoupled code and container verification from data storage by using `scripts/make_ci_model.py` to create a synthetic model contract. This guarantees container build and API endpoints are verified green on every push without leaking secrets.

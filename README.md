@@ -2,6 +2,15 @@
 
 Starter layout for building an end-to-end MLOps pipeline for pharmaceutical sales forecasting.
 
+## Group G145: Team Members
+
+| Name | GitHub | Role |
+| :--- | :--- | :--- |
+| Siddharth Singh | siddharthsingh18 | TODO |
+| Sanyam Girdhar | TODO | TODO |
+| Krishnanand Yadav | TODO | TODO |
+| Akash Sharma | TODO | TODO |
+
 ## Setup
 ```bash
 python -m venv .venv && source .venv/bin/activate
