@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>G145 Pharmacy Daily Sales — MLOps Demo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>G145 · Pharmacy Daily Sales — MLOps Demo</h1>
+    <p>SCSE3040 · MP139 · Target: <strong>M01AB</strong> · Group G145</p>
+    <p>This page is only a demo front end. It calls the FastAPI app in
+      <code>app/main.py</code>. It never predicts by itself, and it never
+      shows a number the API did not return.</p>
+
+    <section>
+      <h2>1. API connection</h2>
+      <label for="api-base">API base URL</label>
+      <input id="api-base" type="text" value="http://localhost:8000">
+      <button id="check-button" type="button">Check API</button>
+      <p id="health-text">Not checked yet. Start the API first — see README.</p>
+      <p id="model-text"></p>
+    </section>
+
+    <section>
+      <h2>2. Predict one day</h2>
+      <p>Fill in the date and the other drug sales for that day.
+        Leave a number blank if you do not know it — the API fills
+        blanks with the median, it does not treat them as zero.</p>
+      <form id="predict-form">
+        <label for="datum">Date (datum, required)</label>
+        <input id="datum" type="date" required>
+
+        <label for="weekday">Weekday Name</label>
+        <select id="weekday">
+          <option value="">— leave blank —</option>
+          <option>Monday</option>
+          <option>Tuesday</option>
+          <option>Wednesday</option>
+          <option>Thursday</option>
+          <option>Friday</option>
+          <option>Saturday</option>
+          <option>Sunday</option>
+        </select>
+
+        <label for="m01ae">M01AE</label>
+        <input id="m01ae" type="number" min="0" step="any" placeholder="e.g. 3.5">
+        <label for="n02ba">N02BA</label>
+        <input id="n02ba" type="number" min="0" step="any" placeholder="e.g. 2.1">
+        <label for="n02be">N02BE</label>
+        <input id="n02be" type="number" min="0" step="any" placeholder="e.g. 25.0">
+        <label for="n05b">N05B</label>
+        <input id="n05b" type="number" min="0" step="any" placeholder="e.g. 7.0">
+        <label for="n05c">N05C</label>
+        <input id="n05c" type="number" min="0" step="any" placeholder="e.g. 0.0">
+        <label for="r03">R03</label>
+        <input id="r03" type="number" min="0" step="any" placeholder="e.g. 4.0">
+        <label for="r06">R06</label>
+        <input id="r06" type="number" min="0" step="any" placeholder="e.g. 2.0">
+
+        <button type="submit">Predict M01AB</button>
+        <button id="example-button" type="button">Fill example</button>
+      </form>
+      <p id="result-text">No prediction yet.</p>
+      <p id="error-text" class="error"></p>
+    </section>
+
+    <section>
+      <h2>3. Honest metrics — read this before you quote a number</h2>
+      <ul>
+        <li>Validation, chronological 80/20 split, Ridge Regression:
+          MAE 2.207, RMSE 2.756, R² 0.059, WAPE 45.6%.
+          Source: <code>reports/metrics.json</code></li>
+        <li>Honest out-of-sample test, later_b (211 days, 2019-03-12 to
+          2019-10-08): Model A MAE 2.039, Model B MAE 2.042.
+          Source: <code>reports/retrain_comparison.json</code></li>
+        <li>Retraining: no clear difference. 95% CI for MAE A − B is
+          [−0.0475, +0.0403], and 0 is inside it.
+          Source: <code>reports/retrain_comparison.json</code></li>
+        <li>Do NOT quote ~0.78 MAE as expected accuracy. That is in-sample
+          error, because the production model was refit on all 2,106 days.
+          Source: README, <code>findings.yaml</code></li>
+        <li>Drift: RETRAIN_REQUIRED — 3 features drifted (N02BA, R03, R06),
+          Bonferroni alpha 0.00125. But 84.62% of 26 historical windows
+          also triggered, so drift alone does not prove the model is worse.
+          Source: <code>reports/drift.json</code></li>
+        <li>Model: pharmacy-sales-model, version 4, alias @production.
+          Source: <code>reports/metrics.json</code></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Pipeline</h2>
+      <p>clean → train → drift → compare_retrain → predict.
+        See <code>dvc.yaml</code> for the stages. This demo changes none
+        of them.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

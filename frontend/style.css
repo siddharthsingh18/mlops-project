@@ -1,0 +1,76 @@
+/* Plain CSS only. No framework, no CDN. One rule does one thing. */
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: 1.5;
+  color: #222;
+  background: #f7f7f7;
+  margin: 0;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px;
+  background: #fff;
+}
+
+h1 {
+  font-size: 28px;
+  margin-bottom: 4px;
+}
+
+h2 {
+  font-size: 20px;
+  margin-top: 32px;
+  border-top: 1px solid #ddd;
+  padding-top: 16px;
+}
+
+section {
+  margin-bottom: 8px;
+}
+
+label {
+  display: block;
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+input,
+select {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  padding: 8px;
+  margin-top: 4px;
+  border: 1px solid #999;
+  border-radius: 4px;
+  font-size: 16px;
+}
+
+button {
+  margin-top: 16px;
+  margin-right: 8px;
+  padding: 10px 16px;
+  font-size: 16px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  background: #222;
+  color: #fff;
+  cursor: pointer;
+}
+
+button[type="button"] {
+  background: #fff;
+  color: #222;
+}
+
+code {
+  background: #eee;
+  padding: 1px 4px;
+}
+
+.error {
+  color: #a00;
+  font-weight: bold;
+}
