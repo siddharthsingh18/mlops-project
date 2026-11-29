@@ -1,154 +1,324 @@
-/* Plain CSS only. No framework, no CDN. One rule does one thing. */
+:root {
+  color-scheme: light dark;
+  --page: #f3f6fa;
+  --surface: #fff;
+  --text: #17212b;
+  --muted: #435160;
+  --border: #687786;
+  --accent: #1459a6;
+  --accent-text: #fff;
+  --focus: #004b9b;
+  --success-bg: #e8f4ec;
+  --error-bg: #fff0ed;
+  --error-text: #8b1e13;
+  --grid: #bdc8d2;
+  --skeleton: #dce3e9;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
   font-family: Arial, Helvetica, sans-serif;
   line-height: 1.5;
-  color: #222;
-  background: #f7f7f7;
-  margin: 0;
 }
 
 main {
-  max-width: 720px;
+  max-width: 900px;
   margin: 0 auto;
   padding: 24px;
-  background: #fff;
+  background: var(--surface);
 }
 
 h1 {
+  margin: 0 0 4px;
   font-size: 28px;
-  margin-bottom: 4px;
 }
 
 h2 {
-  font-size: 20px;
-  margin-top: 32px;
-  border-top: 1px solid #ddd;
+  margin: 28px 0 12px;
+  border-top: 1px solid var(--border);
   padding-top: 16px;
+  font-size: 21px;
 }
 
-section {
-  margin-bottom: 8px;
+h3 {
+  margin-top: 24px;
+  font-size: 18px;
+}
+
+p {
+  max-width: 76ch;
 }
 
 label {
   display: block;
   margin-top: 12px;
-  font-weight: bold;
+  font-weight: 700;
 }
 
 input,
 select {
   display: block;
   width: 100%;
-  max-width: 320px;
-  padding: 8px;
+  max-width: 360px;
+  min-height: 44px;
   margin-top: 4px;
-  border: 1px solid #999;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  font-size: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
 }
 
 button {
-  margin-top: 16px;
-  margin-right: 8px;
-  padding: 10px 16px;
-  font-size: 16px;
-  border: 1px solid #333;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 12px 8px 4px 0;
+  padding: 9px 16px;
+  border: 2px solid var(--accent);
   border-radius: 4px;
-  background: #222;
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }
 
+button.secondary,
 button[type="button"] {
-  background: #fff;
-  color: #222;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+button:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[role="tab"]:focus-visible,
+svg [tabindex]:focus-visible,
+#result-card:focus,
+#error-box:focus,
+#forecast-status:focus,
+#forecast-error:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 
 code {
-  background: #eee;
   padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--page);
+  color: var(--text);
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+  overflow-x: auto;
+  border-bottom: 2px solid var(--border);
+}
+
+.tab {
+  flex: 0 0 auto;
+  margin: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.tab[aria-selected="false"] {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--surface);
+}
+
+[role="tabpanel"] {
+  padding-bottom: 12px;
+}
+
+.api-banner,
+.error-box {
+  margin-top: 12px;
+  padding: 12px;
+  border: 2px solid var(--error-text);
+  border-radius: 5px;
+  background: var(--error-bg);
+  color: var(--error-text);
+  font-weight: 700;
+}
+
+.api-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.api-banner[hidden],
+.error-box[hidden],
+[hidden] {
+  display: none !important;
+}
+
+.error-box p {
+  margin: 0 0 8px;
+}
+
+.error-box ul {
+  margin: 0;
 }
 
 .error {
-  color: #a00;
-  font-weight: bold;
+  color: var(--error-text);
+  font-weight: 700;
 }
 
-/* Status bar: plain text, no colour-only meaning. */
 #status p {
   margin: 4px 0;
 }
 
-/* Result card: one bordered box, only a real API answer goes in it. */
 #result-card {
   margin-top: 16px;
-  padding: 12px;
-  border: 1px solid #333;
-  border-radius: 4px;
-  background: #f0f7f0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--success-bg);
 }
 
 #result-card p {
   margin: 0;
+  font-weight: 700;
 }
 
-/* Error box: message plus one line per bad field (422). */
-#error-box {
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid #a00;
-  border-radius: 4px;
-  background: #fdf0f0;
-}
-
-#error-box p {
-  margin: 0 0 8px 0;
-}
-
-#error-box ul {
-  margin: 0;
-}
-
-/* Raw JSON panel: the exact request and response, in monospace. */
 details {
   margin-top: 16px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
   padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
 }
 
 summary {
+  min-height: 44px;
+  padding: 8px 0;
   cursor: pointer;
-  font-weight: bold;
+  font-weight: 700;
 }
 
 pre {
-  background: #f0f0f0;
-  padding: 12px;
   overflow: auto;
+  padding: 12px;
+  background: var(--page);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 14px;
 }
 
-/* A disabled Predict button means the model is not loaded, not a bug. */
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.skeleton {
+  width: 100%;
+  max-width: 650px;
+  height: 54px;
+  margin: 12px 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--skeleton), var(--surface), var(--skeleton));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
 }
 
-/* Narrow screens: less padding, inputs use the full width, buttons stack. */
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.chart-container {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 12px;
+}
+
+.forecast-chart {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+}
+
+.forecast-chart text {
+  fill: var(--text);
+  font: 13px Arial, Helvetica, sans-serif;
+}
+
+.forecast-chart .gridline,
+.forecast-chart .axis {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+
+.forecast-chart .series {
+  fill: none;
+  stroke: #1459a6;
+  stroke-width: 3;
+}
+
+.forecast-chart .point {
+  fill: #1459a6;
+  stroke: var(--surface);
+  stroke-width: 2;
+  cursor: help;
+}
+
+.forecast-chart .point-label {
+  font-weight: 700;
+}
+
+.tooltip {
+  min-height: 24px;
+  font-weight: 700;
+}
+
+table {
+  width: 100%;
+  margin: 16px 0;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 9px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--page);
+}
+
 @media (max-width: 600px) {
   main {
     padding: 16px;
   }
 
   h1 {
-    font-size: 22px;
+    font-size: 23px;
   }
 
   h2 {
-    font-size: 18px;
+    font-size: 19px;
   }
 
   input,
@@ -156,70 +326,58 @@ button:disabled {
     max-width: none;
   }
 
-  button {
+  #predict-form button,
+  #forecast-form button {
     display: block;
     width: 100%;
     margin-right: 0;
   }
+
+  .api-banner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+  }
 }
 
-/* Dark mode: same layout, dark surfaces and light text.
-   Follows the operating system's setting, no toggle and no JS. */
 @media (prefers-color-scheme: dark) {
-  body {
-    color: #e8e8e8;
-    background: #121212;
+  :root {
+    --page: #151a20;
+    --surface: #202830;
+    --text: #f1f4f7;
+    --muted: #c4ced8;
+    --border: #8795a3;
+    --accent: #80b7ff;
+    --accent-text: #101923;
+    --focus: #80b7ff;
+    --success-bg: #1d3828;
+    --error-bg: #421f1d;
+    --error-text: #ffd2cc;
+    --grid: #586571;
+    --skeleton: #35414c;
   }
 
-  main {
-    background: #1e1e1e;
+  .forecast-chart .series,
+  .forecast-chart .point {
+    stroke: #80b7ff;
   }
 
-  h2 {
-    border-top-color: #444;
+  .forecast-chart .point {
+    fill: #80b7ff;
   }
+}
 
-  input,
-  select {
-    color: #eee;
-    background: #2a2a2a;
-    border-color: #666;
-  }
-
-  button {
-    background: #eee;
-    color: #111;
-    border-color: #eee;
-  }
-
-  button[type="button"] {
-    background: transparent;
-    color: #eee;
-    border-color: #888;
-  }
-
-  code {
-    background: #333;
-  }
-
-  pre {
-    background: #2a2a2a;
-  }
-
-  details {
-    border-color: #444;
-  }
-
-  #result-card {
-    background: #1a2e1a;
-    border-color: #4a7a4a;
-  }
-
-  #error-box {
-    background: #331111;
-  }
-
-  .error {
-    color: #ff8080;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

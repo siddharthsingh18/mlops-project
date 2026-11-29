@@ -8,76 +8,95 @@
 </head>
 <body>
   <main>
-    <h1>G145 · Pharmacy Daily Sales — MLOps Demo</h1>
-    <p>SCSE3040 · MP139 · Target: <strong>M01AB</strong> · Group G145</p>
-    <p>This page is served by the same FastAPI app, at <code>/ui</code>,
-      so the page and the API share one origin and need no CORS.
-      The page never predicts by itself, and it never shows a number
-      the API did not return.</p>
+    <header>
+      <h1>G145 · Pharmacy Daily Sales — MLOps Demo</h1>
+      <p>SCSE3040 · MP139 · Group G145</p>
+      <p>Every displayed value is an API-returned model prediction or a reported evaluation metric; predictions are not observed sales.</p>
+    </header>
 
-    <section id="status">
-      <h2>1. Status</h2>
-      <p id="health-text">Not checked yet.</p>
+    <section id="status" aria-labelledby="status-heading">
+      <h2 id="status-heading">API and model status</h2>
+      <p id="health-text" role="status" aria-live="polite" aria-atomic="true">Checking API…</p>
       <p id="model-text"></p>
       <button id="check-button" type="button">Check status</button>
     </section>
 
-    <section>
-      <h2>2. Predict one day</h2>
-      <p>Fill in the date and the other drug sales for that day.
-        Leave a number blank if you do not know it — the page sends
-        <code>null</code>, and the model's median imputer fills it.
-        It never sends 0 for a blank, because 0 would wrongly mean
-        "zero sales that day". The form below is built from the
-        <code>PharmacyRecord</code> schema in <code>app/main.py</code>.</p>
-      <noscript><p class="error">This form is built by app.js — enable JavaScript to use it.</p></noscript>
-      <form id="predict-form">
+    <div id="api-banner" class="api-banner" role="alert" hidden>
+      <span id="api-banner-text">The API is unavailable.</span>
+      <button id="retry-button" type="button">Retry connection</button>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Demo views">
+      <button id="tab-predict" class="tab" type="button" role="tab"
+        aria-selected="true" aria-controls="panel-predict" tabindex="0">Predict one day</button>
+      <button id="tab-forecast" class="tab" type="button" role="tab"
+        aria-selected="false" aria-controls="panel-forecast" tabindex="-1">Forecast</button>
+      <button id="tab-summary" class="tab" type="button" role="tab"
+        aria-selected="false" aria-controls="panel-summary" tabindex="-1">Model and drift</button>
+    </div>
+
+    <section id="panel-predict" role="tabpanel" aria-labelledby="tab-predict" tabindex="0">
+      <h2>Predict one day</h2>
+      <p>Enter a date and any known drug sales. Leave unknown numbers blank; they are sent as <code>null</code>, not zero, so the model's median imputer can handle them.</p>
+      <noscript><p class="error">Enable JavaScript to use the prediction form.</p></noscript>
+      <form id="predict-form" novalidate>
         <div id="form-fields"></div>
-        <button id="predict-button" type="submit">Predict M01AB</button>
-        <button id="example-button" type="button">Fill example</button>
+        <button id="predict-button" type="submit" disabled>Predict M01AB</button>
+        <button id="example-button" type="button">Fill synthetic example</button>
       </form>
-      <div id="result-card">
+      <div id="result-card" tabindex="-1" aria-live="polite" aria-atomic="true">
         <p id="result-text">No prediction yet.</p>
       </div>
-      <div id="error-box" class="error" hidden>
+      <div id="error-box" class="error-box" role="alert" tabindex="-1" hidden>
         <p id="error-text"></p>
         <ul id="error-list"></ul>
       </div>
       <details>
-        <summary>Raw JSON request / response</summary>
+        <summary>Raw JSON request and response</summary>
         <pre id="raw-json-text">No request yet.</pre>
       </details>
     </section>
 
-    <section>
-      <h2>3. Honest metrics — read this before you quote a number</h2>
-      <ul>
-        <li>Validation, chronological 80/20 split, Ridge Regression:
-          MAE 2.207, RMSE 2.756, R² 0.059, WAPE 45.6%.
-          Source: <code>reports/metrics.json</code></li>
-        <li>Honest out-of-sample test, later_b (211 days, 2019-03-12 to
-          2019-10-08): Model A MAE 2.039, Model B MAE 2.042.
-          Source: <code>reports/retrain_comparison.json</code></li>
-        <li>Retraining: no clear difference. 95% CI for MAE A − B is
-          [−0.0475, +0.0403], and 0 is inside it.
-          Source: <code>reports/retrain_comparison.json</code></li>
-        <li>Do NOT quote ~0.78 MAE as expected accuracy. That is in-sample
-          error, because the production model was refit on all 2,106 days.
-          Source: README, <code>findings.yaml</code></li>
-        <li>Drift: RETRAIN_REQUIRED — 3 features drifted (N02BA, R03, R06),
-          Bonferroni alpha 0.00125. But 84.62% of 26 historical windows
-          also triggered, so drift alone does not prove the model is worse.
-          Source: <code>reports/drift.json</code></li>
-        <li>Model: pharmacy-sales-model, version 4, alias @production.
-          Source: <code>reports/metrics.json</code></li>
-      </ul>
+    <section id="panel-forecast" role="tabpanel" aria-labelledby="tab-forecast" tabindex="0" hidden>
+      <h2>Forecast consecutive days</h2>
+      <p>Choose a start date and 1–14 days. Weekdays are derived from each date in the browser; other sales fields are unknown and sent as <code>null</code>. These are model predictions, not facts or observed sales.</p>
+      <form id="forecast-form" novalidate>
+        <label for="forecast-start">Start date</label>
+        <input id="forecast-start" name="start" type="date" required>
+        <label for="forecast-days">Number of days (1–14)</label>
+        <input id="forecast-days" name="days" type="number" min="1" max="14" step="1" value="7" required>
+        <button id="forecast-button" type="submit" disabled>Generate forecast</button>
+      </form>
+      <p id="forecast-model-version">Model version: not available</p>
+      <p id="forecast-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">Choose a date to begin.</p>
+      <div id="forecast-skeleton" class="skeleton" aria-hidden="true" hidden></div>
+      <div id="forecast-chart-container" class="chart-container"></div>
+      <p id="forecast-tooltip" class="tooltip" role="tooltip" aria-live="polite"></p>
+      <div id="forecast-error" class="error-box" role="alert" tabindex="-1" hidden></div>
+      <div id="forecast-table-container"></div>
     </section>
 
-    <section>
-      <h2>4. Pipeline</h2>
-      <p>clean → train → drift → compare_retrain → predict.
-        See <code>dvc.yaml</code> for the stages. This demo changes none
-        of them.</p>
+    <section id="panel-summary" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" hidden>
+      <h2>Model and pipeline summary</h2>
+      <p id="summary-model" role="status" aria-live="polite">Model information is loading…</p>
+      <div id="summary-skeleton" class="skeleton" aria-hidden="true"></div>
+      <div id="summary-content" hidden>
+        <h3>Reported validation metrics</h3>
+        <p>Metrics are from the report file; they describe evaluation data, not a guarantee for future predictions.</p>
+        <div id="metrics-list"></div>
+        <h3>Drift report</h3>
+        <p id="drift-verdict"></p>
+        <div id="drift-table-container"></div>
+        <h3>Five DVC stages</h3>
+        <ol>
+          <li>clean</li>
+          <li>train</li>
+          <li>drift</li>
+          <li>compare_retrain</li>
+          <li>predict</li>
+        </ol>
+      </div>
+      <p id="summary-unavailable" role="status" aria-live="polite" hidden>Reported metrics and drift summary are not available.</p>
     </section>
   </main>
   <script src="app.js"></script>

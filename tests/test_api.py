@@ -8,6 +8,8 @@ Validates:
   - GET /ui/: serves the demo page (StaticFiles mount) with the page title.
 """
 
+import json
+import mimetypes
 from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
@@ -40,7 +42,43 @@ def test_ui_serves_demo_page(client):
     """Test GET /ui/ serves the demo page (StaticFiles mount) with the page title."""
     r = client.get("/ui/")
     assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
     assert "G145 Pharmacy Daily Sales" in r.text
+
+
+def test_ui_serves_every_static_file_with_content_type(client):
+    """Test every frontend asset is served with its expected media type."""
+    frontend_dir = Path(__file__).resolve().parents[1] / "frontend"
+    for asset in sorted(path for path in frontend_dir.iterdir() if path.is_file()):
+        response = client.get("/ui/" + asset.name)
+        expected_type, _ = mimetypes.guess_type(str(asset))
+        assert response.status_code == 200, asset.name
+        assert expected_type is not None, asset.name
+        assert response.headers["content-type"].split(";", 1)[0] == expected_type, asset.name
+
+
+def test_ui_summary_contains_only_approved_report_fields(client):
+    """Test static summary fields are an exact curated subset of source reports."""
+    response = client.get("/ui/demo-summary.json")
+    assert response.status_code == 200
+    summary = response.json()
+    assert set(summary["metrics"]) == {"mae", "rmse", "wape"}
+    assert set(summary["drift"]) == {"verdict", "features"}
+    root = Path(__file__).resolve().parents[1]
+    metrics_report = json.loads((root / "reports" / "metrics.json").read_text(encoding="utf-8"))
+    drift_report = json.loads((root / "reports" / "drift.json").read_text(encoding="utf-8"))
+    assert summary["metrics"] == {
+        key: metrics_report[key] for key in ("mae", "rmse", "wape")
+    }
+    assert summary["drift"]["verdict"] == drift_report["retrain_decision"]
+    expected_features = {
+        "M01AE", "N02BA", "N02BE", "N05B", "N05C", "R03", "R06"
+    }
+    assert set(summary["drift"]["features"]) == expected_features
+    for name, feature in summary["drift"]["features"].items():
+        assert set(feature) == {"psi", "ks_statistic", "ks_p_value"}
+        for key in ("psi", "ks_statistic", "ks_p_value"):
+            assert feature[key] == drift_report["columns"][name][key]
 
 
 def test_health_endpoint_healthy(client):

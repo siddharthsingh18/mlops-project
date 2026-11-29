@@ -1,15 +1,6 @@
-// Vanilla JS only. No library, no build step.
-// Every function below does one small job, so it can be explained in a viva.
-// All calls use relative paths ("/health", "/predict"), so the page and the
-// API share one origin at http://localhost:8000/ui/ and need no CORS.
-
-// The prediction form, copied field for field from PharmacyRecord in
-// app/main.py. This list MUST match app/main.py: if a field is added,
-// removed, or renamed there, change it here too, or the form and the
-// API will disagree. "type" is the HTML input type, "min" is the
-// schema's ge=0.0, "required" is the schema's required field.
+// Plain JavaScript only. The API and page share one origin.
 var FIELDS = [
-  { key: "datum", label: "Date (datum, required)", type: "date", required: true },
+  { key: "datum", label: "Date (required)", type: "date", required: true },
   { key: "Weekday Name", label: "Weekday Name", type: "select", required: false,
     options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
   { key: "M01AE", label: "M01AE", type: "number", min: 0, required: false },
@@ -21,29 +12,103 @@ var FIELDS = [
   { key: "R06", label: "R06", type: "number", min: 0, required: false }
 ];
 
-// Clearly synthetic example values for the "Fill example" button: one
-// Monday in 2024 and 1.0 for every drug. They are not real sales and not
-// a row from any CSV — they only exist so the form can be tried with one
-// click. The form itself starts blank.
+// Synthetic demo input only; this is not copied from a project data row.
 var EXAMPLE = {
   "datum": "2024-01-01",
   "Weekday Name": "Monday",
   "M01AE": "1.0", "N02BA": "1.0", "N02BE": "1.0",
   "N05B": "1.0", "N05C": "1.0", "R03": "1.0", "R06": "1.0"
 };
+var WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+var REQUEST_TIMEOUT_MS = 12000;
+var modelInfo = null;
+var apiReady = false;
 
-// Turn a schema key into an element id, e.g. "Weekday Name" -> "field-weekday-name".
 function fieldId(key) {
   return "field-" + key.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-// Put plain text into the page element with this id.
 function showText(id, text) {
   document.getElementById(id).textContent = text;
 }
 
-// Build the form from FIELDS: one label and one input (or select) per field.
-// Number inputs get min="0" from the schema's ge=0.0.
+function clearChildren(element) {
+  while (element.firstChild) {
+    element.removeChild(element.firstChild);
+  }
+}
+
+function focusElement(element) {
+  element.focus();
+}
+
+function setApiBanner(visible, text) {
+  var banner = document.getElementById("api-banner");
+  banner.hidden = !visible;
+  showText("api-banner-text", text || "The API is unavailable.");
+}
+
+function fieldErrorItems(data) {
+  var items = [];
+  var errors = data && Array.isArray(data.errors) ? data.errors : [];
+  for (var i = 0; i < errors.length; i++) {
+    var loc = Array.isArray(errors[i].loc) ? errors[i].loc : [];
+    var name = loc.length ? String(loc[loc.length - 1]) : "record";
+    items.push(name + ": " + String(errors[i].msg || "Invalid value."));
+  }
+  return items;
+}
+
+async function requestJson(url, options, retry) {
+  var attempts = retry === false ? 1 : 2;
+  for (var attempt = 0; attempt < attempts; attempt++) {
+    var controller = new AbortController();
+    var timedOut = false;
+    var timer = setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+    try {
+      var requestOptions = Object.assign({}, options || {}, { signal: controller.signal });
+      var response = await fetch(url, requestOptions);
+      var data;
+      try {
+        data = await response.json();
+      } catch (parseError) {
+        var invalidJson = new Error("The server returned unreadable JSON (HTTP " + response.status + ").");
+        invalidJson.status = response.status;
+        throw invalidJson;
+      }
+      if (!response.ok) {
+        var serverError = new Error(
+          (data && data.detail) ? String(data.detail) : "The server returned HTTP " + response.status + "."
+        );
+        serverError.status = response.status;
+        serverError.data = data;
+        if (response.status >= 500 && response.status !== 503 && attempt + 1 < attempts) {
+          continue;
+        }
+        throw serverError;
+      }
+      return data;
+    } catch (error) {
+      if (error.status) {
+        throw error;
+      }
+      if (attempt + 1 < attempts) {
+        continue;
+      }
+      if (timedOut || error.name === "AbortError") {
+        throw new Error("The request timed out after " + (REQUEST_TIMEOUT_MS / 1000) + " seconds. Please retry.");
+      }
+      throw new Error("Cannot reach the API: " + error.message);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error("The request did not complete. Please retry.");
+}
+
 function buildForm() {
   var container = document.getElementById("form-fields");
   for (var i = 0; i < FIELDS.length; i++) {
@@ -62,6 +127,7 @@ function buildForm() {
       input.appendChild(blank);
       for (var j = 0; j < field.options.length; j++) {
         var option = document.createElement("option");
+        option.value = field.options[j];
         option.textContent = field.options[j];
         input.appendChild(option);
       }
@@ -82,16 +148,6 @@ function buildForm() {
   }
 }
 
-// Remove every child of an element, without innerHTML.
-// innerHTML is never used in this file: anything from the server or
-// the user is only ever put on the page with textContent.
-function clearChildren(element) {
-  while (element.firstChild) {
-    element.removeChild(element.firstChild);
-  }
-}
-
-// Show the error box with one message and, for 422, one line per bad field.
 function showError(text, items) {
   showText("error-text", text);
   var list = document.getElementById("error-list");
@@ -101,64 +157,71 @@ function showError(text, items) {
     li.textContent = items[i];
     list.appendChild(li);
   }
-  document.getElementById("error-box").hidden = false;
+  var box = document.getElementById("error-box");
+  box.hidden = false;
+  focusElement(box);
 }
 
-// Hide the error box.
 function hideError() {
-  document.getElementById("error-box").hidden = true;
+  var box = document.getElementById("error-box");
+  box.hidden = true;
   showText("error-text", "");
   clearChildren(document.getElementById("error-list"));
 }
 
-// Show the exact JSON that was sent and the exact JSON that came back.
 function showRaw(request, response) {
   showText("raw-json-text", "Request:\n" + JSON.stringify(request, null, 2)
     + "\n\nResponse:\n" + JSON.stringify(response, null, 2));
 }
 
-// Ask the API if it is up, then ask what model it is serving.
-// Same origin, so this is a plain fetch, not a cross-origin call.
-// If the model is not loaded, Predict is disabled and the reason is shown.
+function setActionsEnabled(enabled) {
+  document.getElementById("predict-button").disabled = !enabled;
+  document.getElementById("forecast-button").disabled = !enabled;
+}
+
 async function checkStatus() {
-  var predictButton = document.getElementById("predict-button");
-  showText("health-text", "Checking…");
+  var button = document.getElementById("check-button");
+  button.disabled = true;
+  showText("health-text", "Checking API and model…");
   showText("model-text", "");
   try {
-    var health = await fetch("/health");
-    var healthData = await health.json();
-    if (!health.ok) {
-      showText("health-text", "Model not loaded — the API is up, but "
-        + "models/model.joblib is missing or failed to load (503). "
-        + "Predict is disabled until a model is built and the API is restarted.");
-      predictButton.disabled = true;
-      return;
+    var health = await requestJson("/health");
+    if (!health.model_loaded) {
+      throw new Error("The API is up, but the model is not loaded.");
     }
-    showText("health-text", "API healthy. Model loaded: " + healthData.model_loaded);
-
-    var info = await fetch("/model-info");
-    var infoData = await info.json();
-    if (!info.ok) {
-      showText("model-text", "Model info failed: " + info.status);
-      predictButton.disabled = false;
-      return;
+    modelInfo = await requestJson("/model-info");
+    apiReady = true;
+    setActionsEnabled(true);
+    setApiBanner(false);
+    showText("health-text", "API healthy. Model loaded.");
+    showText("model-text", "Model: " + modelInfo.model_name + " v" + modelInfo.model_version
+      + " (" + modelInfo.model_type + "), target " + modelInfo.target_column
+      + ", trained at " + modelInfo.trained_at);
+    showText("forecast-model-version", "Forecast uses model version " + modelInfo.model_version
+      + " (" + modelInfo.model_name + "). Predictions are not observed sales.");
+    showText("summary-model", "Model: " + modelInfo.model_name + " v" + modelInfo.model_version
+      + " (" + modelInfo.model_type + "), target " + modelInfo.target_column
+      + ", trained at " + modelInfo.trained_at);
+  } catch (error) {
+    apiReady = false;
+    modelInfo = null;
+    setActionsEnabled(false);
+    if (error.status === 503 || error.message.indexOf("model is not loaded") !== -1) {
+      showText("health-text", "The API is up, but the model is not available (503).");
+      showText("model-text", "Build or restore models/model.joblib, then retry.");
+      setApiBanner(false);
+    } else {
+      showText("health-text", "API unavailable: " + error.message);
+      showText("model-text", "Predictions are disabled until the API is reachable.");
+      setApiBanner(true, "The API is unavailable. Check the server and retry.");
     }
-    showText("model-text", "Model: " + infoData.model_name + " v" + infoData.model_version
-      + " (" + infoData.model_type + "), target " + infoData.target_column
-      + ", trained at " + infoData.trained_at);
-    predictButton.disabled = false;
-  } catch (err) {
-    showText("health-text", "Cannot reach the API. This page was loaded "
-      + "from the same server, so the API may have stopped — restart it with: "
-      + "uvicorn app.main:app --reload. Error: " + err.message);
-    predictButton.disabled = true;
+    showText("forecast-model-version", "Model version: not available");
+    showText("summary-model", "Model information is not available.");
+  } finally {
+    button.disabled = false;
   }
 }
 
-// Build one record for POST /predict.
-// Empty optional fields become null, never 0. The model's median imputer
-// fills nulls (src/train.py, SimpleImputer strategy="median"), and
-// tests/test_api.py sends N02BA: null and expects 200.
 function buildRecord() {
   var record = {};
   for (var i = 0; i < FIELDS.length; i++) {
@@ -166,101 +229,484 @@ function buildRecord() {
     var value = document.getElementById(fieldId(field.key)).value;
     if (field.type === "number") {
       record[field.key] = (value === "") ? null : Number(value);
-    } else if (value === "") {
-      record[field.key] = null;
     } else {
-      record[field.key] = value;
+      record[field.key] = (value === "") ? null : value;
     }
   }
   return record;
 }
 
-// Send the form to POST /predict and show only what the API returns.
-// While the request is in flight the button is disabled and reads
-// "Predicting…" so the same prediction cannot be sent twice.
+function showApiRequestError(error, prefix) {
+  if (error.status === 503) {
+    apiReady = false;
+    setActionsEnabled(false);
+    showText("health-text", "Model unavailable (503).");
+    setApiBanner(false);
+  } else if (!error.status) {
+    setApiBanner(true, "The API could not complete the request. Retry when the server is reachable.");
+  }
+  showError(prefix + ": " + error.message, fieldErrorItems(error.data));
+}
+
 async function submitPredict(event) {
   event.preventDefault();
   hideError();
   var record = buildRecord();
   if (!record.datum) {
     showText("result-text", "No prediction.");
-    showError("datum: a date is required. Pick a date, then press Predict M01AB.");
+    showError("A date is required. Choose a date, then try again.", []);
     return;
   }
-  var predictButton = document.getElementById("predict-button");
-  var buttonLabel = predictButton.textContent;
-  predictButton.disabled = true;
-  predictButton.textContent = "Predicting…";
+  var button = document.getElementById("predict-button");
+  var label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Predicting…";
   var payload = { records: [record] };
-  showText("result-text", "Predicting…");
+  showText("result-text", "Loading model prediction…");
   showRaw(payload, "Waiting for the API…");
-  var modelDown = false;
   try {
-    var response, data;
-    try {
-      response = await fetch("/predict", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      try {
-        data = await response.json();
-      } catch (err) {
-        data = {};
-      }
-    } catch (err) {
-      showText("result-text", "No prediction.");
-      showError("Cannot reach the API. The page was loaded from the same "
-        + "server, so the API may have stopped — restart it with: "
-        + "uvicorn app.main:app --reload. Error: " + err.message);
-      showRaw(payload, { error: err.message });
-      return;
+    var data = await requestJson("/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!Array.isArray(data.predictions) || data.predictions.length !== 1) {
+      throw new Error("The API response did not contain exactly one prediction.");
     }
     showRaw(payload, data);
-    if (!response.ok) {
-      showText("result-text", "No prediction.");
-      if (response.status === 422) {
-        // The API returns errors[] with loc like ["body", "records", 0, "M01AE"].
-        // The last part of loc is the field name the user can fix.
-        var items = [];
-        var errors = data.errors || [];
-        for (var i = 0; i < errors.length; i++) {
-          var loc = errors[i].loc || [];
-          var fieldName = loc.length ? String(loc[loc.length - 1]) : "record";
-          items.push(fieldName + ": " + errors[i].msg);
-        }
-        showError("The API rejected these fields (422). Fix them and try again.", items);
-      } else if (response.status === 503) {
-        showError("Model not loaded (503): " + (data.detail || "models/model.joblib is missing or failed to load."));
-        modelDown = true;
-      } else {
-        showError("API returned " + response.status + ": " + (data.detail || JSON.stringify(data)));
-      }
-      return;
-    }
-    showText("result-text", "Predicted M01AB: " + data.predictions[0]
-      + "  (n_predictions: " + data.n_predictions
-      + ", target: " + data.target_column + ")");
+    showText("result-text", "Model prediction for " + modelInfo.target_column + ": " + data.predictions[0]
+      + " (model version " + modelInfo.model_version + "). This is not an observed sale.");
+    focusElement(document.getElementById("result-card"));
+  } catch (error) {
+    showRaw(payload, error.data || { error: error.message, status: error.status || null });
+    showText("result-text", "No prediction returned.");
+    showApiRequestError(error, error.status === 422 ? "The API rejected the input" : "Prediction failed");
   } finally {
-    // Re-enable the button, unless the model is down — then it stays
-    // disabled until a model is built and the API is restarted.
-    predictButton.disabled = modelDown;
-    predictButton.textContent = buttonLabel;
+    button.textContent = label;
+    button.disabled = !apiReady;
   }
 }
 
-// Fill the form with the clearly synthetic EXAMPLE values above.
 function fillExample() {
   for (var i = 0; i < FIELDS.length; i++) {
     var key = FIELDS[i].key;
     document.getElementById(fieldId(key)).value = EXAMPLE[key] || "";
   }
   hideError();
-  showText("result-text", "Example filled. Press Predict M01AB.");
+  showText("result-text", "Synthetic example filled. Press Predict M01AB.");
+}
+
+function activateTab(tab, moveFocus) {
+  var tabs = document.querySelectorAll('[role="tab"]');
+  for (var i = 0; i < tabs.length; i++) {
+    var selected = tabs[i] === tab;
+    tabs[i].setAttribute("aria-selected", selected ? "true" : "false");
+    tabs[i].tabIndex = selected ? 0 : -1;
+    document.getElementById(tabs[i].getAttribute("aria-controls")).hidden = !selected;
+  }
+  if (moveFocus) {
+    tab.focus();
+  }
+}
+
+function initializeTabs() {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      activateTab(tab, false);
+    });
+    tab.addEventListener("keydown", function (event) {
+      var index = tabs.indexOf(tab);
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        var step = event.key === "ArrowRight" ? 1 : -1;
+        activateTab(tabs[(index + step + tabs.length) % tabs.length], true);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        activateTab(tabs[0], true);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        activateTab(tabs[tabs.length - 1], true);
+      }
+    });
+  });
+}
+
+function makeForecastRecords(startValue, days) {
+  var parts = startValue.split("-").map(Number);
+  var start = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  if (isNaN(start.getTime())) {
+    throw new Error("Enter a valid start date.");
+  }
+  var records = [];
+  for (var i = 0; i < days; i++) {
+    var date = new Date(start.getTime());
+    date.setUTCDate(date.getUTCDate() + i);
+    var year = date.getUTCFullYear();
+    var month = String(date.getUTCMonth() + 1).padStart(2, "0");
+    var day = String(date.getUTCDate()).padStart(2, "0");
+    var isoDate = year + "-" + month + "-" + day;
+    // Derive each weekday from its generated date in JavaScript, rather than asking the user.
+    var weekday = WEEKDAYS[date.getUTCDay()];
+    records.push({
+      datum: isoDate,
+      "Weekday Name": weekday,
+      M01AE: null,
+      N02BA: null,
+      N02BE: null,
+      N05B: null,
+      N05C: null,
+      R03: null,
+      R06: null
+    });
+  }
+  return records;
+}
+
+function failedForecastRows(records, message) {
+  return records.map(function (record) {
+    return { date: record.datum, weekday: record["Weekday Name"], prediction: null, error: message };
+  });
+}
+
+async function identifyForecastFailures(records, batchError) {
+  if (batchError.status === 503) {
+    apiReady = false;
+    setActionsEnabled(false);
+    showText("health-text", "Model unavailable (503).");
+    return failedForecastRows(records, batchError.message);
+  }
+  if (batchError.status !== 422) {
+    return failedForecastRows(records, batchError.message);
+  }
+  showText("forecast-status", "The batch was rejected; checking dates one at a time to identify any failures…");
+  var outcomes = [];
+  for (var i = 0; i < records.length; i++) {
+    try {
+      var data = await requestJson("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ records: [records[i]] })
+      }, false);
+      if (!Array.isArray(data.predictions) || data.predictions.length !== 1) {
+        throw new Error("The API response did not contain one prediction.");
+      }
+      outcomes.push({
+        date: records[i].datum,
+        weekday: records[i]["Weekday Name"],
+        prediction: data.predictions[0],
+        error: ""
+      });
+    } catch (error) {
+      if (error.status === 503) {
+        apiReady = false;
+        setActionsEnabled(false);
+        showText("health-text", "Model unavailable (503).");
+      }
+      outcomes.push({
+        date: records[i].datum,
+        weekday: records[i]["Weekday Name"],
+        prediction: null,
+        error: error.message
+      });
+    }
+  }
+  return outcomes;
+}
+
+function svgElement(name, attributes, text) {
+  var element = document.createElementNS("http://www.w3.org/2000/svg", name);
+  Object.keys(attributes || {}).forEach(function (key) {
+    element.setAttribute(key, attributes[key]);
+  });
+  if (text !== undefined) {
+    element.textContent = text;
+  }
+  return element;
+}
+
+function showChartTooltip(row) {
+  showText("forecast-tooltip", row.date + " — model prediction: " + Number(row.prediction).toFixed(3));
+}
+
+function renderForecastChart(rows) {
+  var container = document.getElementById("forecast-chart-container");
+  clearChildren(container);
+  var goodRows = rows.filter(function (row) { return Number.isFinite(row.prediction); });
+  if (!goodRows.length) {
+    return;
+  }
+
+  var width = 900;
+  var height = 400;
+  var left = 74;
+  var right = 28;
+  var top = 32;
+  var bottom = 105;
+  var values = goodRows.map(function (row) { return row.prediction; });
+  var low = Math.min.apply(null, values);
+  var high = Math.max.apply(null, values);
+  if (low === high) {
+    low -= 1;
+    high += 1;
+  }
+  var plotWidth = width - left - right;
+  var plotHeight = height - top - bottom;
+  var x = function (index) {
+    return left + (goodRows.length === 1 ? plotWidth / 2 : index * plotWidth / (goodRows.length - 1));
+  };
+  var y = function (value) { return top + (high - value) * plotHeight / (high - low); };
+  var svg = svgElement("svg", {
+    viewBox: "0 0 " + width + " " + height,
+    class: "forecast-chart",
+    role: "group",
+    "aria-label": "Line chart of model predictions by date"
+  });
+  svg.appendChild(svgElement("title", {}, "Model predictions, not observed sales"));
+
+  for (var tick = 0; tick <= 4; tick++) {
+    var value = high - (high - low) * tick / 4;
+    var py = y(value);
+    svg.appendChild(svgElement("line", {
+      x1: left, y1: py, x2: width - right, y2: py, class: "gridline"
+    }));
+    svg.appendChild(svgElement("text", {
+      x: left - 10, y: py + 4, "text-anchor": "end"
+    }, value.toFixed(2)));
+  }
+  svg.appendChild(svgElement("line", {
+    x1: left, y1: top, x2: left, y2: height - bottom, class: "axis"
+  }));
+  svg.appendChild(svgElement("line", {
+    x1: left, y1: height - bottom, x2: width - right, y2: height - bottom, class: "axis"
+  }));
+  svg.appendChild(svgElement("text", {
+    x: 18, y: height / 2, transform: "rotate(-90 18 " + (height / 2) + ")"
+  }, "Predicted M01AB"));
+
+  var path = goodRows.map(function (row, index) {
+    return (index === 0 ? "M " : "L ") + x(index) + " " + y(row.prediction);
+  }).join(" ");
+  svg.appendChild(svgElement("path", { d: path, class: "series" }));
+
+  goodRows.forEach(function (row, index) {
+    var px = x(index);
+    var py = y(row.prediction);
+    var point = svgElement("circle", {
+      cx: px,
+      cy: py,
+      r: 7,
+      class: "point",
+      tabindex: "0",
+      "aria-describedby": "forecast-tooltip",
+      "aria-label": row.date + ", model prediction " + Number(row.prediction).toFixed(3)
+    });
+    point.appendChild(svgElement("title", {}, row.date + ": " + Number(row.prediction).toFixed(3)));
+    point.addEventListener("focus", function () { showChartTooltip(row); });
+    point.addEventListener("blur", function () { showText("forecast-tooltip", ""); });
+    point.addEventListener("mouseenter", function () { showChartTooltip(row); });
+    point.addEventListener("mouseleave", function () {
+      if (document.activeElement !== point) {
+        showText("forecast-tooltip", "");
+      }
+    });
+    svg.appendChild(point);
+    svg.appendChild(svgElement("text", {
+      x: px, y: py - 12, "text-anchor": "middle", class: "point-label"
+    }, Number(row.prediction).toFixed(2)));
+    var dateLabel = row.date.slice(5);
+    svg.appendChild(svgElement("text", {
+      x: px + 6,
+      y: height - bottom + 22,
+      transform: "rotate(-38 " + (px + 6) + " " + (height - bottom + 22) + ")",
+      "text-anchor": "end"
+    }, dateLabel));
+  });
+  container.appendChild(svg);
+}
+
+function renderForecastTable(rows) {
+  var container = document.getElementById("forecast-table-container");
+  clearChildren(container);
+  var table = document.createElement("table");
+  var caption = document.createElement("caption");
+  caption.textContent = "Model predictions by date (not observed sales)";
+  table.appendChild(caption);
+  var thead = document.createElement("thead");
+  var headerRow = document.createElement("tr");
+  ["Date", "Weekday", "Model prediction for M01AB", "Status"].forEach(function (text) {
+    var th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = text;
+    headerRow.appendChild(th);
+  });
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  var tbody = document.createElement("tbody");
+  rows.forEach(function (row) {
+    var tr = document.createElement("tr");
+    [row.date, row.weekday,
+      Number.isFinite(row.prediction) ? row.prediction.toFixed(3) : "—",
+      row.error ? "Failed: " + row.error : "Prediction returned"].forEach(function (text) {
+      var td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+async function submitForecast(event) {
+  event.preventDefault();
+  var start = document.getElementById("forecast-start").value;
+  var days = Number(document.getElementById("forecast-days").value);
+  var errorBox = document.getElementById("forecast-error");
+  errorBox.hidden = true;
+  clearChildren(errorBox);
+  if (!start || !Number.isInteger(days) || days < 1 || days > 14) {
+    errorBox.textContent = "Enter a valid start date and a whole number of days from 1 to 14.";
+    errorBox.hidden = false;
+    focusElement(errorBox);
+    return;
+  }
+
+  var button = document.getElementById("forecast-button");
+  button.disabled = true;
+  button.textContent = "Forecasting…";
+  document.getElementById("forecast-skeleton").hidden = false;
+  showText("forecast-status", "Requesting model predictions…");
+  showText("forecast-tooltip", "");
+  try {
+    var records = makeForecastRecords(start, days);
+    var outcomes;
+    try {
+      var result = await requestJson("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ records: records })
+      });
+      if (!Array.isArray(result.predictions) || result.predictions.length !== records.length) {
+        throw new Error("The API response did not return one prediction per requested date.");
+      }
+      outcomes = records.map(function (record, index) {
+        return {
+          date: record.datum,
+          weekday: record["Weekday Name"],
+          prediction: Number(result.predictions[index]),
+          error: ""
+        };
+      });
+    } catch (batchError) {
+      outcomes = await identifyForecastFailures(records, batchError);
+    }
+    renderForecastChart(outcomes);
+    renderForecastTable(outcomes);
+    var failures = outcomes.filter(function (row) { return !Number.isFinite(row.prediction); });
+    showText("forecast-status", failures.length
+      ? "Forecast completed with " + failures.length + " failed date(s). See the table for each date and error."
+      : "Forecast complete. Values are model predictions, not observed sales. Model version "
+        + (modelInfo ? modelInfo.model_version : "not available") + ".");
+    focusElement(document.getElementById("forecast-status"));
+    if (failures.some(function (row) { return row.error.indexOf("Cannot reach") !== -1
+      || row.error.indexOf("timed out") !== -1; })) {
+      setApiBanner(true, "Some forecast requests could not reach the API. Check the server and retry.");
+    }
+  } catch (error) {
+    errorBox.textContent = "Forecast failed: " + error.message;
+    errorBox.hidden = false;
+    showText("forecast-status", "No complete forecast returned.");
+    focusElement(errorBox);
+  } finally {
+    document.getElementById("forecast-skeleton").hidden = true;
+    button.textContent = "Generate forecast";
+    button.disabled = !apiReady;
+  }
+}
+
+function appendTable(container, captionText, columns, rows) {
+  clearChildren(container);
+  var table = document.createElement("table");
+  var caption = document.createElement("caption");
+  caption.textContent = captionText;
+  table.appendChild(caption);
+  var thead = document.createElement("thead");
+  var header = document.createElement("tr");
+  columns.forEach(function (column) {
+    var th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = column;
+    header.appendChild(th);
+  });
+  thead.appendChild(header);
+  table.appendChild(thead);
+  var tbody = document.createElement("tbody");
+  rows.forEach(function (values) {
+    var tr = document.createElement("tr");
+    values.forEach(function (value) {
+      var td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+async function loadSummary() {
+  var skeleton = document.getElementById("summary-skeleton");
+  var content = document.getElementById("summary-content");
+  var unavailable = document.getElementById("summary-unavailable");
+  skeleton.hidden = false;
+  unavailable.hidden = true;
+  try {
+    var summary = await requestJson("/ui/demo-summary.json");
+    if (!summary.metrics || !summary.drift || !summary.drift.features) {
+      throw new Error("Summary JSON is missing required fields.");
+    }
+    var metricRows = [
+      ["MAE", summary.metrics.mae],
+      ["RMSE", summary.metrics.rmse],
+      ["WAPE (%)", summary.metrics.wape]
+    ].map(function (item) {
+      if (!Number.isFinite(item[1])) {
+        throw new Error("A reported metric is not available.");
+      }
+      return [item[0], item[1].toFixed(4)];
+    });
+    appendTable(document.getElementById("metrics-list"), "Reported evaluation metrics", ["Metric", "Value"], metricRows);
+    showText("drift-verdict", "Drift verdict: " + String(summary.drift.verdict));
+    var names = Object.keys(summary.drift.features).sort();
+    var driftRows = names.map(function (name) {
+      var feature = summary.drift.features[name];
+      return [
+        name,
+        Number.isFinite(feature.psi) ? String(feature.psi) : "Not available",
+        Number.isFinite(feature.ks_statistic) ? String(feature.ks_statistic) : "Not available",
+        Number.isFinite(feature.ks_p_value) ? String(feature.ks_p_value) : "Not available"
+      ];
+    });
+    appendTable(document.getElementById("drift-table-container"),
+      "Reported feature drift statistics", ["Feature", "PSI", "KS statistic", "KS p-value"], driftRows);
+    content.hidden = false;
+    unavailable.hidden = true;
+  } catch (error) {
+    content.hidden = true;
+    unavailable.hidden = false;
+  } finally {
+    skeleton.hidden = true;
+  }
 }
 
 buildForm();
-checkStatus();
+initializeTabs();
 document.getElementById("check-button").addEventListener("click", checkStatus);
+document.getElementById("retry-button").addEventListener("click", checkStatus);
 document.getElementById("predict-form").addEventListener("submit", submitPredict);
 document.getElementById("example-button").addEventListener("click", fillExample);
+document.getElementById("forecast-form").addEventListener("submit", submitForecast);
+checkStatus();
+loadSummary();

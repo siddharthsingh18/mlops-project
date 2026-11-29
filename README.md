@@ -92,61 +92,68 @@ kubectl apply -f k8s/
 
 ## Demo UI
 
-Open the demo in a browser (one server, no second terminal, no CORS):
+The vanilla HTML/CSS/JavaScript demo is served by FastAPI (one server, no
+frontend build step, no npm, and no CORS configuration):
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Then open http://localhost:8000/ui/. The same FastAPI app serves the page
-(`app/main.py` mounts `frontend/` at `/ui` with `StaticFiles`) and the API,
-so the page calls the API on the same origin with relative URLs
-(`/health`, `/model-info`, `/predict`).
-
-Or run it in Docker (needs a model file first — see below):
+Open `http://localhost:8000/ui/`. The page is mounted at `/ui` and calls
+`/health`, `/model-info`, and `/predict` using same-origin relative URLs.
+Docker serves the same files at the same path:
 
 ```bash
 docker build -t pharmacy-sales-api . && docker run -p 8000:8000 pharmacy-sales-api
 ```
 
-Then open http://localhost:8000/ui/.
+The UI has three views: a one-day prediction form, a 1–14 day forecast with an
+inline SVG chart and table, and a model/drift summary. Forecast weekdays are
+derived from dates in JavaScript; unknown drug inputs are sent as `null`. The
+API accepts a list in one `/predict` call. If batch validation fails, the UI
+retries one date at a time to identify failures. Forecast values are model
+predictions, not observed sales or guaranteed outcomes.
 
-What the page does: a status bar (`GET /health` + `GET /model-info`), a
-prediction form built from the `PharmacyRecord` schema in `app/main.py`
-(blank numbers are sent as `null`, never 0), a result card showing the
-predicted `M01AB` value, a collapsible raw JSON request/response panel, and
-friendly errors (422 names the field, 503 means the model is not loaded).
-The page never predicts by itself and never shows a number the API did not
-return. Details: `frontend/README.md`. Test: `test_ui_serves_demo_page` in
-`tests/test_api.py` checks `GET /ui/` returns 200 with the page title.
+The model/drift view gets model metadata from `/model-info` and loads the
+curated static `frontend/demo-summary.json` snapshot. The snapshot contains
+only the reported MAE, RMSE, WAPE, drift verdict and per-feature PSI/KS
+statistics. Refresh it when the source reports change. If it is missing or
+invalid, the page displays “not available.” The API-down banner, request
+timeouts/retry, keyboard-operable tabs, live result/error announcements,
+visible focus, system dark mode, reduced-motion support and mobile layout are
+part of the demo. No request values are persisted in browser storage.
 
-If the status bar says "Model not loaded", `models/model.joblib` is missing
-— build a model first (CI makes a synthetic one with
-`scripts/make_ci_model.py`), then restart the API.
+The form follows `PharmacyRecord` in `app/main.py`; blank numeric inputs are
+sent as `null`, not zero. The server validates inputs and returns predictions;
+the browser does not implement a model. `tests/test_api.py` covers the UI and
+all static frontend files' status and content types. More details and a
+10-step manual check are in `frontend/README.md`.
 
 ### Viva questions — how the UI talks to the API
 
-1. **How does the page reach the API without CORS?** The page and the API
-   share one origin: FastAPI serves `frontend/` at `/ui`, and the page
-   calls relative URLs (`/health`, `/predict`). Same scheme, host and port,
-   so the browser sends no preflight.
-2. **What exactly is sent when you press Predict?** One `POST /predict`
-   with `{"records": [{datum, "Weekday Name", M01AE, N02BA, N02BE, N05B,
-   N05C, R03, R06}]}`. One record in, one prediction out, in
-   `{"n_predictions": 1, "target_column": "M01AB", "predictions": [...]}`.
-3. **What happens to a blank number?** It is sent as `null`. Pydantic
-   accepts it (`Optional[float]`), and the model's median imputer
-   (`SimpleImputer`, `strategy="median"`) fills it. 0 is never sent for a
-   blank, because 0 would mean zero sales that day.
-4. **How does the page show a 422, and which field failed?** The API
-   returns `errors[]` with `loc` like `["body", "records", 0, "M01AE"]`
-   and a message. The page takes the last part of `loc` as the field name
-   and lists e.g. `M01AE: Input should be greater than or equal to 0`.
-5. **What does the page do when the model is missing or the server is
-   down?** `/health` 503 → the status bar says "Model not loaded" and
-   Predict is disabled. If the server is stopped, `fetch` throws and the
-   page says "Cannot reach the API". In both cases it shows no prediction
-   rather than inventing one.
+1. **How does the UI call the API?** It uses browser `fetch` for `/health`,
+   `/model-info`, and `/predict`; the server performs inference.
+2. **Why does the UI use the same origin?** FastAPI serves both `/ui/` and
+   the API from the same scheme, host and port, so browser cross-origin
+   permissions are unnecessary.
+3. **Why send `null` instead of `0` for an unknown sale?** Zero means no
+   sales. `null` represents missing information and the pipeline's median
+   imputer handles it.
+4. **How are errors handled?** A 422 shows field errors, a 503 reports an
+   unavailable model, and network/timeouts show an explicit error and retry
+   path. The page never fabricates a prediction.
+5. **How does the forecast compute weekdays?** It derives them from the
+   generated dates in JavaScript, then sends records to the existing list
+   input of `/predict`.
+6. **Where do the evaluation and drift numbers come from?** A curated,
+   static JSON snapshot of the existing report fields. It is not live and
+   must be refreshed when reports change.
+7. **What does the UI not guarantee?** A prediction is not an observed sale,
+   an accuracy guarantee, or proof that future conditions match training.
+   The forecast also imputes unknown drug inputs.
+8. **Does the browser train the model or save submissions?** No. The API
+   loads the model and predicts; the UI does not write request data to browser
+   storage or present the response as ground truth.
 
 ---
 

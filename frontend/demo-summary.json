@@ -1,0 +1,47 @@
+{
+  "metrics": {
+    "mae": 2.207,
+    "rmse": 2.7556,
+    "wape": 45.5767
+  },
+  "drift": {
+    "verdict": "RETRAIN_REQUIRED",
+    "features": {
+      "M01AE": {
+        "psi": 0.0149,
+        "ks_statistic": 0.039,
+        "ks_p_value": 0.6661474476718096
+      },
+      "N02BA": {
+        "psi": 0.2678,
+        "ks_statistic": 0.214,
+        "ks_p_value": 5.044586822672336e-14
+      },
+      "N02BE": {
+        "psi": 0.0266,
+        "ks_statistic": 0.0453,
+        "ks_p_value": 0.47753486209520035
+      },
+      "N05B": {
+        "psi": 0.1423,
+        "ks_statistic": 0.0864,
+        "ks_p_value": 0.012137090389056249
+      },
+      "N05C": {
+        "psi": 0.0574,
+        "ks_statistic": 0.0852,
+        "ks_p_value": 0.01389768138701434
+      },
+      "R03": {
+        "psi": 0.1477,
+        "ks_statistic": 0.1542,
+        "ks_p_value": 1.7949450523016208e-07
+      },
+      "R06": {
+        "psi": 0.0792,
+        "ks_statistic": 0.1227,
+        "ks_p_value": 6.817765634664e-05
+      }
+    }
+  }
+}
