@@ -136,3 +136,90 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Narrow screens: less padding, inputs use the full width, buttons stack. */
+@media (max-width: 600px) {
+  main {
+    padding: 16px;
+  }
+
+  h1 {
+    font-size: 22px;
+  }
+
+  h2 {
+    font-size: 18px;
+  }
+
+  input,
+  select {
+    max-width: none;
+  }
+
+  button {
+    display: block;
+    width: 100%;
+    margin-right: 0;
+  }
+}
+
+/* Dark mode: same layout, dark surfaces and light text.
+   Follows the operating system's setting, no toggle and no JS. */
+@media (prefers-color-scheme: dark) {
+  body {
+    color: #e8e8e8;
+    background: #121212;
+  }
+
+  main {
+    background: #1e1e1e;
+  }
+
+  h2 {
+    border-top-color: #444;
+  }
+
+  input,
+  select {
+    color: #eee;
+    background: #2a2a2a;
+    border-color: #666;
+  }
+
+  button {
+    background: #eee;
+    color: #111;
+    border-color: #eee;
+  }
+
+  button[type="button"] {
+    background: transparent;
+    color: #eee;
+    border-color: #888;
+  }
+
+  code {
+    background: #333;
+  }
+
+  pre {
+    background: #2a2a2a;
+  }
+
+  details {
+    border-color: #444;
+  }
+
+  #result-card {
+    background: #1a2e1a;
+    border-color: #4a7a4a;
+  }
+
+  #error-box {
+    background: #331111;
+  }
+
+  .error {
+    color: #ff8080;
+  }
+}

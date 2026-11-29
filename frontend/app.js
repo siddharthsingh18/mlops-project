@@ -4,8 +4,10 @@
 // API share one origin at http://localhost:8000/ui/ and need no CORS.
 
 // The prediction form, copied field for field from PharmacyRecord in
-// app/main.py. "type" is the HTML input type, "min" is the schema's ge=0.0,
-// "required" is the schema's required field. Nothing here is invented.
+// app/main.py. This list MUST match app/main.py: if a field is added,
+// removed, or renamed there, change it here too, or the form and the
+// API will disagree. "type" is the HTML input type, "min" is the
+// schema's ge=0.0, "required" is the schema's required field.
 var FIELDS = [
   { key: "datum", label: "Date (datum, required)", type: "date", required: true },
   { key: "Weekday Name", label: "Weekday Name", type: "select", required: false,
@@ -19,13 +21,15 @@ var FIELDS = [
   { key: "R06", label: "R06", type: "number", min: 0, required: false }
 ];
 
-// The example values, already used as the valid fixture in tests/test_api.py.
-// This is a test fixture, not a row from any CSV.
+// Clearly synthetic example values for the "Fill example" button: one
+// Monday in 2024 and 1.0 for every drug. They are not real sales and not
+// a row from any CSV — they only exist so the form can be tried with one
+// click. The form itself starts blank.
 var EXAMPLE = {
-  "datum": "2024-01-02",
-  "Weekday Name": "Tuesday",
-  "M01AE": "3.5", "N02BA": "2.1", "N02BE": "25.0",
-  "N05B": "7.0", "N05C": "0.0", "R03": "4.0", "R06": "2.0"
+  "datum": "2024-01-01",
+  "Weekday Name": "Monday",
+  "M01AE": "1.0", "N02BA": "1.0", "N02BE": "1.0",
+  "N05B": "1.0", "N05C": "1.0", "R03": "1.0", "R06": "1.0"
 };
 
 // Turn a schema key into an element id, e.g. "Weekday Name" -> "field-weekday-name".
@@ -78,11 +82,20 @@ function buildForm() {
   }
 }
 
+// Remove every child of an element, without innerHTML.
+// innerHTML is never used in this file: anything from the server or
+// the user is only ever put on the page with textContent.
+function clearChildren(element) {
+  while (element.firstChild) {
+    element.removeChild(element.firstChild);
+  }
+}
+
 // Show the error box with one message and, for 422, one line per bad field.
 function showError(text, items) {
   showText("error-text", text);
   var list = document.getElementById("error-list");
-  list.innerHTML = "";
+  clearChildren(list);
   for (var i = 0; i < (items || []).length; i++) {
     var li = document.createElement("li");
     li.textContent = items[i];
@@ -95,7 +108,7 @@ function showError(text, items) {
 function hideError() {
   document.getElementById("error-box").hidden = true;
   showText("error-text", "");
-  document.getElementById("error-list").innerHTML = "";
+  clearChildren(document.getElementById("error-list"));
 }
 
 // Show the exact JSON that was sent and the exact JSON that came back.
@@ -163,6 +176,8 @@ function buildRecord() {
 }
 
 // Send the form to POST /predict and show only what the API returns.
+// While the request is in flight the button is disabled and reads
+// "Predicting…" so the same prediction cannot be sent twice.
 async function submitPredict(event) {
   event.preventDefault();
   hideError();
@@ -172,55 +187,69 @@ async function submitPredict(event) {
     showError("datum: a date is required. Pick a date, then press Predict M01AB.");
     return;
   }
+  var predictButton = document.getElementById("predict-button");
+  var buttonLabel = predictButton.textContent;
+  predictButton.disabled = true;
+  predictButton.textContent = "Predicting…";
   var payload = { records: [record] };
   showText("result-text", "Predicting…");
   showRaw(payload, "Waiting for the API…");
-  var response, data;
+  var modelDown = false;
   try {
-    response = await fetch("/predict", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
+    var response, data;
     try {
-      data = await response.json();
-    } catch (err) {
-      data = {};
-    }
-  } catch (err) {
-    showText("result-text", "No prediction.");
-    showError("Cannot reach the API. Restart it with: uvicorn app.main:app --reload. Error: " + err.message);
-    showRaw(payload, { error: err.message });
-    return;
-  }
-  showRaw(payload, data);
-  if (!response.ok) {
-    showText("result-text", "No prediction.");
-    if (response.status === 422) {
-      // The API returns errors[] with loc like ["body", "records", 0, "M01AE"].
-      // The last part of loc is the field name the user can fix.
-      var items = [];
-      var errors = data.errors || [];
-      for (var i = 0; i < errors.length; i++) {
-        var loc = errors[i].loc || [];
-        var fieldName = loc.length ? String(loc[loc.length - 1]) : "record";
-        items.push(fieldName + ": " + errors[i].msg);
+      response = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      try {
+        data = await response.json();
+      } catch (err) {
+        data = {};
       }
-      showError("The API rejected these fields (422). Fix them and try again.", items);
-    } else if (response.status === 503) {
-      showError("Model not loaded (503): " + (data.detail || "models/model.joblib is missing or failed to load."));
-      document.getElementById("predict-button").disabled = true;
-    } else {
-      showError("API returned " + response.status + ": " + (data.detail || JSON.stringify(data)));
+    } catch (err) {
+      showText("result-text", "No prediction.");
+      showError("Cannot reach the API. The page was loaded from the same "
+        + "server, so the API may have stopped — restart it with: "
+        + "uvicorn app.main:app --reload. Error: " + err.message);
+      showRaw(payload, { error: err.message });
+      return;
     }
-    return;
+    showRaw(payload, data);
+    if (!response.ok) {
+      showText("result-text", "No prediction.");
+      if (response.status === 422) {
+        // The API returns errors[] with loc like ["body", "records", 0, "M01AE"].
+        // The last part of loc is the field name the user can fix.
+        var items = [];
+        var errors = data.errors || [];
+        for (var i = 0; i < errors.length; i++) {
+          var loc = errors[i].loc || [];
+          var fieldName = loc.length ? String(loc[loc.length - 1]) : "record";
+          items.push(fieldName + ": " + errors[i].msg);
+        }
+        showError("The API rejected these fields (422). Fix them and try again.", items);
+      } else if (response.status === 503) {
+        showError("Model not loaded (503): " + (data.detail || "models/model.joblib is missing or failed to load."));
+        modelDown = true;
+      } else {
+        showError("API returned " + response.status + ": " + (data.detail || JSON.stringify(data)));
+      }
+      return;
+    }
+    showText("result-text", "Predicted M01AB: " + data.predictions[0]
+      + "  (n_predictions: " + data.n_predictions
+      + ", target: " + data.target_column + ")");
+  } finally {
+    // Re-enable the button, unless the model is down — then it stays
+    // disabled until a model is built and the API is restarted.
+    predictButton.disabled = modelDown;
+    predictButton.textContent = buttonLabel;
   }
-  showText("result-text", "Predicted M01AB: " + data.predictions[0]
-    + "  (n_predictions: " + data.n_predictions
-    + ", target: " + data.target_column + ")");
 }
 
-// Fill the form with the valid example from tests/test_api.py.
+// Fill the form with the clearly synthetic EXAMPLE values above.
 function fillExample() {
   for (var i = 0; i < FIELDS.length; i++) {
     var key = FIELDS[i].key;

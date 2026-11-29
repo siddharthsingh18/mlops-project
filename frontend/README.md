@@ -15,7 +15,9 @@ image with `COPY frontend/ frontend/`.
   form, result card, raw JSON panel, honest metrics, pipeline.
   No prediction logic lives here.
 - `style.css` — plain CSS only. Layout, fonts, form spacing, plus the
-  status bar, result card, error box, and raw JSON panel.
+  status bar, result card, error box, and raw JSON panel. Includes a
+  narrow-screen layout (`@media max-width: 600px`) and a dark-mode
+  palette (`@media prefers-color-scheme: dark`).
 - `app.js` — plain JS only. Functions: `fieldId`, `showText`,
   `buildForm`, `showError`, `hideError`, `showRaw`, `checkStatus`,
   `buildRecord`, `submitPredict`, `fillExample`. `FIELDS` is the form,
@@ -62,9 +64,14 @@ If the API is down, the page says so. It never shows a made-up number.
   imputer fills nulls (`src/train.py`, `SimpleImputer`,
   `strategy="median"`). `tests/test_api.py` sends `N02BA: None`
   and expects 200. Sending 0 would wrongly mean zero sales.
-- The example button uses the valid fixture from `tests/test_api.py`
-  (2024-01-02, Tuesday, M01AE 3.5, N02BA 2.1, N02BE 25.0, N05B 7.0,
-  N05C 0.0, R03 4.0, R06 2.0). It is not a row from any CSV.
+- The form starts blank. The example button fills clearly synthetic
+  values only (2024-01-01, Monday, 1.0 for every drug). They are not
+  real sales and not a row from any CSV.
+- While a prediction is in flight, the Predict button is disabled and
+  reads "Predicting…", so the same request cannot be sent twice.
+- Nothing from the server or the user is ever put on the page with
+  `innerHTML` — only `textContent` and elements built with
+  `createElement`.
 - The raw JSON panel (`<details>`) shows the exact request JSON sent
   and the exact response JSON received, for every attempt.
 
