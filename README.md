@@ -4,12 +4,12 @@ Starter layout for building an end-to-end MLOps pipeline for pharmaceutical sale
 
 ## Group G145: Team Members
 
-| Name | GitHub | Role |
-| :--- | :--- | :--- |
-| Siddharth Singh | siddharthsingh18 | TODO |
-| Sanyam Girdhar | TODO | TODO |
-| Krishnanand Yadav | TODO | TODO |
-| Akash Sharma | TODO | TODO |
+| Name | Roll Number | GitHub | Role & Assigned Area |
+| :--- | :--- | :--- | :--- |
+| **Siddharth Singh** | S24CSEU0544 | [@siddharthsingh18](https://github.com/siddharthsingh18) | Pipeline Architecture, DVC Data Versioning & CI/CD Automation |
+| **Sanyam Girdhar** | S24CSEU0467 | [@sanyamgirdhar](https://github.com/sanyamgirdhar) | Data Cleaning Contracts & Edge-Case Unit Testing |
+| **Krishnanand Yadav** | S24CSEU0657 | [@krishnanand-yadav](https://github.com/krishnanand-yadav) | Containerization, Kubernetes Orchestration & Deployment |
+| **Akash Sharma** | S24CSEU0625 | [@akash-sharma](https://github.com/akash-sharma) | Data Profiling Audit, Drift Analysis & Verification |
 
 ## Setup
 ```bash
@@ -159,7 +159,72 @@ If the status bar says "Model not loaded", `models/model.joblib` is missing
 
 ---
 
-## Demo UI (React)
+## Product Redesign: Daily Sales Estimator
+
+The React web application is redesigned as an end-user **product** for a retail pharmacy owner in Patna, Bihar—not an internal developer dashboard.
+
+* **Full Specification**: [docs/PRODUCT_SPEC.md](./docs/PRODUCT_SPEC.md)
+* **Target User**: Retail chemist / pharmacy counter manager (Grade 8 reading level, no knowledge of APIs, JSON, PSI, KS, or p-values).
+* **Core Product Rule**:
+  > *"This tool estimates how many units of severe pain and swelling medicines (M01AB) your pharmacy might sell on a given day using that day's sales of other medicine categories; if you leave those other medicines blank, it estimates based mostly on the day-of-the-week pattern, but it is an estimate—never observed sales and never a guarantee."*
+
+### Four Plain-Language Tabs
+
+| Tab Name | URL Route | What the Pharmacy Owner Sees |
+| :--- | :--- | :--- |
+| **Estimate a day** | `/app` | Pick a calendar date (weekday name is auto-derived in plain words, e.g. "Tuesday, 1 Dec 2026"). Optionally enter known counter sales for other medicines (leaving them empty is completely safe). Displays estimated units, data basis ("date and 0 of 7 other medicines"), and honest historical accuracy from reports ("off by about 2.2 units on average"). |
+| **Plan the week** | `/app/forecast` | Look ahead 1 to 14 days for distributor stock ordering. A permanent banner explains that future drug sales are unknown, so estimates rely on weekday patterns. Features an accessible SVG line chart, table toggle, and CSV download. |
+| **Upload a sheet** | `/app/batch` | Upload a monthly CSV ledger (up to 500 rows). Explicit privacy reassurance (*"Your file stays in this browser tab and isn't saved anywhere"*). Friendly column error hints, clickable jump-to-row error links, a progress bar with Cancel, and downloadable results. |
+| **Is it reliable?** | `/app/monitoring` | One clear verdict banner in plain words (*"The latest sales data looks different from the data the computer learned from in 3 of 7 checks. Retraining on recent data did not clearly improve results, so the current estimator remains in use."*). Three simple summary cards (typical error, last trained, model version) and a "What changed?" table with Similar/Changed status chips. |
+
+All developer diagnostics (raw JSON payloads, curl commands, PSI numbers, KS p-values, Bonferroni alpha = 0.00125) are tucked away into closed **"For developers"** drawers on each screen.
+
+### Medicine Category Plain-Language Glossary
+
+| Code | Plain-Language Name | Local Examples in Patna / India | Notes |
+| :--- | :--- | :--- | :--- |
+| **M01AB** *(Target)* | **Severe Pain & Joint Swelling Relief** | Diclofenac (Voveran, Reactin), Indomethacin | Acetic acid anti-inflammatory |
+| **M01AE** | **Common Pain & Mild Swelling Relief** | Ibuprofen (Brufen, Combiflam), Naproxen | Propionic acid anti-inflammatory |
+| **N02BA** | **Aspirin & Blood-Thinning Pain Relief** | Aspirin (Disprin, Ecosprin) | Salicylic acid analgesics |
+| **N02BE** | **Everyday Fever & Headache Relief** | Paracetamol (Crocin, Dolo 650, Calpol) | Anilide antipyretics |
+| **N05B** | **Calming & Anti-Anxiety Tablets** | Alprazolam (Alprax, Restyl), Diazepam (Valium) | Anxiolytics |
+| **N05C** | **Sleep Aids & Night Sedatives** | Zolpidem, Nitrazepam | Hypnotics / sedatives |
+| **R03** | **Asthma & Chest Breathing Inhalers** | Salbutamol (Asthalin), Budesonide, Deriphyllin | Obstructive airway disease |
+| **R06** | **Allergy, Cold & Runny Nose Tablets** | Cetirizine (Cetzine), Levocetirizine, Avil | Systemic antihistamines |
+
+---
+
+## Web Applications & Serving
+
+Both frontend applications are served by the FastAPI application directly without CORS hurdles:
+
+1. **Daily Sales Estimator (React SPA)**: [http://localhost:8000/app/](http://localhost:8000/app/) (production bundle mounted at `/app`)
+2. **Vanilla Developer Demo**: [http://localhost:8000/ui/](http://localhost:8000/ui/) (lightweight diagnostic UI)
+3. **Interactive Swagger API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+### Running Locally
+
+```bash
+# Terminal 1: Start the FastAPI inference service
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+# Terminal 2: (Optional for React frontend development with HMR)
+cd frontend-react
+npm ci --ignore-scripts
+npm run dev    # Vite dev server runs at http://localhost:5173/app/ with API proxy to port 8000
+```
+
+### Running in Docker
+
+```bash
+docker build -t pharmacy-sales-api .
+docker run -p 8000:8000 pharmacy-sales-api
+```
+Then navigate to [http://localhost:8000/app/](http://localhost:8000/app/).
+
+---
+
+## Demo UI (React) - Technical Architecture
 
 The React demonstration is served by the same FastAPI application at
 http://localhost:8000/app/. Its static production bundle is built from
