@@ -164,6 +164,7 @@ def build_findings(out_path: str = "findings.yaml") -> dict:
                 "windows_triggered": false_alarm_rep["windows_triggered"],
                 "trigger_rate": false_alarm_rep["trigger_rate"],
                 "trigger_percentage": false_alarm_rep["trigger_percentage"],
+                "interpretation": false_alarm_rep["honest_assessment"],
             },
         },
         "retraining_and_out_of_sample_evaluation": {
@@ -198,7 +199,7 @@ def build_findings(out_path: str = "findings.yaml") -> dict:
                 "demonstrating that daily pharmaceutical sales exhibit substantial stochastic noise."
             ),
             "mae_gain_over_baseline": (
-                f"The model's MAE gain over the day-of-week baseline is {baseline_gain} MAE "
+                f"The model modestly improves on the day-of-week baseline by {baseline_gain} MAE "
                 f"with a 95% bootstrap confidence interval of [{ci_baseline[0]}, {ci_baseline[1]}]."
             ),
             "feature_constraints": (
@@ -206,10 +207,14 @@ def build_findings(out_path: str = "findings.yaml") -> dict:
                 "without historical autoregressive lag features (e.g., lag_1, lag_7, 7-day rolling mean)."
             ),
             "holdout_predictions_nature": (
-                "Holdout predictions in predictions.csv are generated from the production model refit "
-                "on all 2,106 days (train + later). Because holdout_features.csv corresponds to the exact "
-                "period of later.csv, evaluating against known targets yields an in-sample training error "
-                "(~0.78 MAE) and must not be quoted as out-of-sample expected accuracy."
+                "holdout_features.csv has no target column; the assignment's official target labels are held "
+                "by the marker. Its feature rows match later.csv after removing M01AB, and later.csv includes "
+                "target labels, so a local comparison is possible but is not an independent hidden-holdout score. "
+                "The DVC train stage runs `python -m src.train` without `--include-later`, so its model is fitted "
+                "on train.csv (1,684 rows); only the explicit `--include-later` option adds later.csv. "
+                "Therefore predictions from the normal `dvc repro` pipeline are not predictions on rows seen "
+                "by that model. Use the fixed later_b metrics in reports/retrain_comparison.json as the "
+                "out-of-sample estimate."
             ),
         },
     }

@@ -145,6 +145,13 @@ drift_monitoring:
     windows_triggered: 22
     trigger_rate: 0.8462
     trigger_percentage: 84.62%
+    interpretation: When testing 26 rolling 422-row windows inside historical training
+      data, 22/26 (84.6%) triggered the retraining rule. This is an observed historical
+      trigger frequency, not a calibrated false-positive rate, because the windows
+      are not labeled as known no-drift periods. The high frequency indicates the
+      rule is too sensitive for standalone interpretation; this replay cannot distinguish
+      real shifts from ordinary variation in those windows. An alert alone is not
+      proof of a real distribution change or model degradation.
 retraining_and_out_of_sample_evaluation:
   evaluation_protocol: Fixed test block evaluation on later_b (211 rows, 2019-03-12
     to 2019-10-08)
@@ -210,13 +217,17 @@ limitations:
   r2_explained_variance: R2 is low (0.0587 on train validation, 0.0675 on later_b
     test block), demonstrating that daily pharmaceutical sales exhibit substantial
     stochastic noise.
-  mae_gain_over_baseline: The model's MAE gain over the day-of-week baseline is 0.1447
-    MAE with a 95% bootstrap confidence interval of [0.0354, 0.2533].
+  mae_gain_over_baseline: The model modestly improves on the day-of-week baseline
+    by 0.1447 MAE with a 95% bootstrap confidence interval of [0.0354, 0.2533].
   feature_constraints: Features consist exclusively of same-day concurrent sales of
     other ATC drug categories without historical autoregressive lag features (e.g.,
     lag_1, lag_7, 7-day rolling mean).
-  holdout_predictions_nature: Holdout predictions in predictions.csv are generated
-    from the production model refit on all 2,106 days (train + later). Because holdout_features.csv
-    corresponds to the exact period of later.csv, evaluating against known targets
-    yields an in-sample training error (~0.78 MAE) and must not be quoted as out-of-sample
-    expected accuracy.
+  holdout_predictions_nature: holdout_features.csv has no target column; the assignment's
+    official target labels are held by the marker. Its feature rows match later.csv
+    after removing M01AB, and later.csv includes target labels, so a local comparison
+    is possible but is not an independent hidden-holdout score. The DVC train stage
+    runs `python -m src.train` without `--include-later`, so its model is fitted on
+    train.csv (1,684 rows); only the explicit `--include-later` option adds later.csv.
+    Therefore predictions from the normal `dvc repro` pipeline are not predictions
+    on rows seen by that model. Use the fixed later_b metrics in reports/retrain_comparison.json
+    as the out-of-sample estimate.

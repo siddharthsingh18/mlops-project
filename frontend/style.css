@@ -62,7 +62,8 @@ label {
 }
 
 input,
-select {
+select,
+textarea {
   display: block;
   width: 100%;
   max-width: 360px;
@@ -74,6 +75,15 @@ select {
   background: var(--surface);
   color: var(--text);
   font: inherit;
+}
+
+textarea {
+  max-width: 720px;
+  min-height: 120px;
+  font-family: monospace, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre;
 }
 
 button {
@@ -105,15 +115,46 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible,
 [role="tab"]:focus-visible,
 svg [tabindex]:focus-visible,
 #result-card:focus,
 #error-box:focus,
 #forecast-status:focus,
-#forecast-error:focus {
+#forecast-error:focus,
+#batch-status:focus,
+#batch-error:focus,
+th.sortable:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+
+.privacy-note {
+  font-size: 13px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.batch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.batch-results-header {
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:hover {
+  text-decoration: underline;
 }
 
 code {
@@ -327,7 +368,8 @@ th {
   }
 
   #predict-form button,
-  #forecast-form button {
+  #forecast-form button,
+  #panel-batch button {
     display: block;
     width: 100%;
     margin-right: 0;

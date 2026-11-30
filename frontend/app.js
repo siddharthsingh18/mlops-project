@@ -177,6 +177,10 @@ function showRaw(request, response) {
 function setActionsEnabled(enabled) {
   document.getElementById("predict-button").disabled = !enabled;
   document.getElementById("forecast-button").disabled = !enabled;
+  var batchBtn = document.getElementById("batch-submit-button");
+  if (batchBtn) {
+    batchBtn.disabled = !enabled;
+  }
 }
 
 async function checkStatus() {
@@ -701,6 +705,454 @@ async function loadSummary() {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Batch Tab: In-memory parsing, client-side validation, chunked /predict, & Blob export
+// -----------------------------------------------------------------------------
+var BATCH_EXAMPLE =
+  "datum,Weekday Name,M01AE,N02BA,N02BE,N05B,N05C,R03,R06\n" +
+  "2024-01-01,Monday,1.2,0.8,5.4,2.1,0.5,1.0,0.4\n" +
+  "2024-01-02,Tuesday,1.5,1.0,4.8,1.9,0.3,1.2,0.5\n" +
+  "2024-01-03,Wednesday,2.0,1.1,6.0,2.5,0.8,1.5,0.6";
+
+var batchResults = [];
+var batchSortCol = null;
+var batchSortAsc = true;
+
+function parseCsv(text) {
+  var lines = [];
+  var row = [];
+  var cell = "";
+  var inQuotes = false;
+  var i = 0;
+  while (i < text.length) {
+    var char = text[i];
+    var nextChar = text[i + 1];
+
+    if (char === '"') {
+      if (inQuotes && nextChar === '"') {
+        cell += '"';
+        i += 2;
+        continue;
+      }
+      inQuotes = !inQuotes;
+      i++;
+      continue;
+    }
+
+    if (!inQuotes && char === ',') {
+      row.push(cell.trim());
+      cell = "";
+      i++;
+      continue;
+    }
+
+    if (!inQuotes && (char === '\r' || char === '\n')) {
+      if (char === '\r' && nextChar === '\n') {
+        i++;
+      }
+      row.push(cell.trim());
+      cell = "";
+      if (row.length > 1 || (row.length === 1 && row[0] !== "")) {
+        lines.push(row);
+      }
+      row = [];
+      i++;
+      continue;
+    }
+
+    cell += char;
+    i++;
+  }
+
+  if (cell !== "" || row.length > 0) {
+    row.push(cell.trim());
+    if (row.length > 1 || (row.length === 1 && row[0] !== "")) {
+      lines.push(row);
+    }
+  }
+
+  return lines;
+}
+
+function renderBatchValidationErrors(errors) {
+  var container = document.getElementById("batch-validation-container");
+  clearChildren(container);
+  if (!errors || errors.length === 0) {
+    return;
+  }
+  var table = document.createElement("table");
+  var caption = document.createElement("caption");
+  caption.textContent = "CSV validation errors (correct these rows to proceed)";
+  table.appendChild(caption);
+
+  var thead = document.createElement("thead");
+  var headerRow = document.createElement("tr");
+  ["Row #", "Field", "Error detail"].forEach(function (col) {
+    var th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = col;
+    headerRow.appendChild(th);
+  });
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  var tbody = document.createElement("tbody");
+  errors.forEach(function (err) {
+    var tr = document.createElement("tr");
+    [String(err.row), String(err.col), String(err.msg)].forEach(function (val) {
+      var td = document.createElement("td");
+      td.textContent = val;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+function renderBatchResultsTable(rows) {
+  var container = document.getElementById("batch-table-container");
+  clearChildren(container);
+  if (!rows || rows.length === 0) {
+    document.getElementById("batch-results-header").hidden = true;
+    return;
+  }
+  document.getElementById("batch-results-header").hidden = false;
+
+  var table = document.createElement("table");
+  var caption = document.createElement("caption");
+  caption.textContent = "Batch predictions (click column headers to sort)";
+  table.appendChild(caption);
+
+  var headers = [
+    { key: "index", label: "Row #" },
+    { key: "date", label: "Date" },
+    { key: "weekday", label: "Weekday" },
+    { key: "prediction", label: "Predicted M01AB" },
+    { key: "status", label: "Status" }
+  ];
+
+  var thead = document.createElement("thead");
+  var headerRow = document.createElement("tr");
+  headers.forEach(function (h, idx) {
+    var th = document.createElement("th");
+    th.scope = "col";
+    th.className = "sortable";
+    th.tabIndex = 0;
+    var arrow = (batchSortCol === h.key) ? (batchSortAsc ? " ▲" : " ▼") : "";
+    th.textContent = h.label + arrow;
+    th.setAttribute("aria-label", "Sort by " + h.label);
+
+    var triggerSort = function () {
+      if (batchSortCol === h.key) {
+        batchSortAsc = !batchSortAsc;
+      } else {
+        batchSortCol = h.key;
+        batchSortAsc = true;
+      }
+      sortAndRenderBatchResults();
+    };
+
+    th.addEventListener("click", triggerSort);
+    th.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        triggerSort();
+      }
+    });
+    headerRow.appendChild(th);
+  });
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  var tbody = document.createElement("tbody");
+  rows.forEach(function (row) {
+    var tr = document.createElement("tr");
+    [
+      String(row.index),
+      row.date || "—",
+      row.weekday || "—",
+      Number.isFinite(row.prediction) ? row.prediction.toFixed(3) : "—",
+      row.error ? ("Failed: " + row.error) : "Prediction returned"
+    ].forEach(function (text) {
+      var td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+function sortAndRenderBatchResults() {
+  if (!batchSortCol) {
+    renderBatchResultsTable(batchResults);
+    return;
+  }
+  var sorted = batchResults.slice().sort(function (a, b) {
+    var valA = a[batchSortCol];
+    var valB = b[batchSortCol];
+    if (valA === null || valA === undefined) return 1;
+    if (valB === null || valB === undefined) return -1;
+    if (typeof valA === "number" && typeof valB === "number") {
+      return batchSortAsc ? (valA - valB) : (valB - valA);
+    }
+    var strA = String(valA).toLowerCase();
+    var strB = String(valB).toLowerCase();
+    if (strA < strB) return batchSortAsc ? -1 : 1;
+    if (strA > strB) return batchSortAsc ? 1 : -1;
+    return 0;
+  });
+  renderBatchResultsTable(sorted);
+}
+
+function downloadBatchResultsCsv() {
+  if (!batchResults || batchResults.length === 0) {
+    return;
+  }
+  var lines = ["row,datum,weekday,predicted_m01ab,status"];
+  batchResults.forEach(function (r) {
+    var pred = Number.isFinite(r.prediction) ? r.prediction.toFixed(4) : "";
+    var stat = r.error ? ("failed_" + r.error.replace(/[,\n]/g, " ")) : "success";
+    lines.push([r.index, r.date, r.weekday, pred, stat].join(","));
+  });
+  var csvContent = lines.join("\n");
+  var blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", "pharmacy_batch_predictions.csv");
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+async function submitBatch() {
+  var errorBox = document.getElementById("batch-error");
+  var statusText = document.getElementById("batch-status");
+  var skeleton = document.getElementById("batch-skeleton");
+  var valContainer = document.getElementById("batch-validation-container");
+  var tableContainer = document.getElementById("batch-table-container");
+
+  errorBox.hidden = true;
+  clearChildren(errorBox);
+  clearChildren(valContainer);
+  clearChildren(tableContainer);
+  document.getElementById("batch-results-header").hidden = true;
+  batchResults = [];
+
+  var text = document.getElementById("batch-text-input").value.trim();
+  if (!text) {
+    errorBox.textContent = "The CSV content is empty. Please upload or paste a CSV.";
+    errorBox.hidden = false;
+    focusElement(errorBox);
+    return;
+  }
+
+  var lines = parseCsv(text);
+  if (!lines || lines.length === 0) {
+    errorBox.textContent = "The CSV content is empty. Please provide at least one data row.";
+    errorBox.hidden = false;
+    focusElement(errorBox);
+    return;
+  }
+
+  if (lines.length === 1) {
+    errorBox.textContent = "The CSV contains only a header line and no data rows.";
+    errorBox.hidden = false;
+    focusElement(errorBox);
+    return;
+  }
+
+  var dataRows = lines.slice(1);
+  if (dataRows.length > 500) {
+    errorBox.textContent = "CSV exceeds the 500-row limit (found " + dataRows.length + " rows). Maximum allowed is 500 rows.";
+    errorBox.hidden = false;
+    focusElement(errorBox);
+    return;
+  }
+
+  var rawHeaders = lines[0];
+  var colMap = {};
+  for (var h = 0; h < rawHeaders.length; h++) {
+    var headerClean = rawHeaders[h].trim();
+    colMap[headerClean] = h;
+  }
+
+  var datumIdx = -1;
+  ["datum", "Datum", "date", "Date"].forEach(function (candidate) {
+    if (datumIdx === -1 && colMap[candidate] !== undefined) {
+      datumIdx = colMap[candidate];
+    }
+  });
+
+  if (datumIdx === -1) {
+    errorBox.textContent = "Missing required column 'datum' in CSV header. Found columns: " + rawHeaders.join(", ");
+    errorBox.hidden = false;
+    focusElement(errorBox);
+    return;
+  }
+
+  // Optional drug and weekday indices
+  var weekdayIdx = colMap["Weekday Name"] !== undefined ? colMap["Weekday Name"] : colMap["weekday_name"];
+  var drugCols = ["M01AE", "N02BA", "N02BE", "N05B", "N05C", "R03", "R06"];
+  var drugIndices = {};
+  drugCols.forEach(function (col) {
+    if (colMap[col] !== undefined) {
+      drugIndices[col] = colMap[col];
+    }
+  });
+
+  // Validate each row
+  var rowErrors = [];
+  var validRecords = [];
+
+  for (var r = 0; r < dataRows.length; r++) {
+    var row = dataRows[r];
+    var rowNum = r + 1; // 1-indexed row for user presentation
+
+    var dateVal = (row[datumIdx] !== undefined) ? String(row[datumIdx]).trim() : "";
+    if (!dateVal) {
+      rowErrors.push({ row: rowNum, col: "datum", msg: "Date (datum) is required and cannot be empty." });
+    }
+
+    var weekdayVal = null;
+    if (weekdayIdx !== undefined && row[weekdayIdx] !== undefined && row[weekdayIdx] !== "") {
+      weekdayVal = String(row[weekdayIdx]).trim();
+    } else if (dateVal && dateVal.indexOf("-") !== -1) {
+      // Derive weekday if date is ISO
+      var parts = dateVal.split("-").map(Number);
+      if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+        var d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+        if (!isNaN(d.getTime())) {
+          weekdayVal = WEEKDAYS[d.getUTCDay()];
+        }
+      }
+    }
+
+    var recordObj = {
+      datum: dateVal,
+      "Weekday Name": weekdayVal
+    };
+
+    drugCols.forEach(function (drug) {
+      var idx = drugIndices[drug];
+      if (idx !== undefined && row[idx] !== undefined && row[idx] !== "") {
+        var rawNum = row[idx].trim();
+        var num = Number(rawNum);
+        if (isNaN(num)) {
+          rowErrors.push({ row: rowNum, col: drug, msg: "Must be a valid number, got '" + rawNum + "'." });
+          recordObj[drug] = null;
+        } else if (num < 0) {
+          rowErrors.push({ row: rowNum, col: drug, msg: "Must be >= 0, got " + rawNum + "." });
+          recordObj[drug] = null;
+        } else {
+          recordObj[drug] = num;
+        }
+      } else {
+        recordObj[drug] = null;
+      }
+    });
+
+    validRecords.push({
+      index: rowNum,
+      record: recordObj
+    });
+  }
+
+  if (rowErrors.length > 0) {
+    errorBox.textContent = "Found " + rowErrors.length + " validation error(s) in " + dataRows.length + " rows. Correct them below before predicting.";
+    errorBox.hidden = false;
+    renderBatchValidationErrors(rowErrors);
+    focusElement(errorBox);
+    return;
+  }
+
+  // Send to /predict in chunks of 50
+  var button = document.getElementById("batch-submit-button");
+  button.disabled = true;
+  button.textContent = "Predicting…";
+  skeleton.hidden = false;
+  showText("batch-status", "Sending " + validRecords.length + " rows in chunks to /predict…");
+
+  var CHUNK_SIZE = 50;
+  var collected = [];
+  try {
+    for (var c = 0; c < validRecords.length; c += CHUNK_SIZE) {
+      var chunkSlice = validRecords.slice(c, c + CHUNK_SIZE);
+      showText("batch-status", "Predicting rows " + (c + 1) + "–" + Math.min(c + CHUNK_SIZE, validRecords.length) + " of " + validRecords.length + "…");
+      var payloadRecords = chunkSlice.map(function (item) { return item.record; });
+
+      var result = await requestJson("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ records: payloadRecords })
+      });
+
+      if (!result.predictions || result.predictions.length !== payloadRecords.length) {
+        throw new Error("API returned unexpected predictions count in chunk " + (Math.floor(c / CHUNK_SIZE) + 1));
+      }
+
+      chunkSlice.forEach(function (item, idx) {
+        collected.push({
+          index: item.index,
+          date: item.record.datum,
+          weekday: item.record["Weekday Name"],
+          prediction: Number(result.predictions[idx]),
+          error: ""
+        });
+      });
+    }
+
+    batchResults = collected;
+    batchSortCol = "index";
+    batchSortAsc = true;
+    renderBatchResultsTable(batchResults);
+    showText("batch-status", "Batch prediction completed successfully for " + batchResults.length + " rows. Values are model predictions, not observed sales.");
+    focusElement(document.getElementById("batch-status"));
+  } catch (err) {
+    errorBox.textContent = "Batch prediction failed: " + err.message;
+    errorBox.hidden = false;
+    showText("batch-status", "Prediction halted on error.");
+    focusElement(errorBox);
+  } finally {
+    skeleton.hidden = true;
+    button.textContent = "Process and predict";
+    button.disabled = !apiReady;
+  }
+}
+
+function fillBatchExample() {
+  document.getElementById("batch-text-input").value = BATCH_EXAMPLE;
+  document.getElementById("batch-error").hidden = true;
+  clearChildren(document.getElementById("batch-validation-container"));
+  showText("batch-status", "Synthetic sample CSV loaded (3 rows). Click 'Process and predict'.");
+}
+
+function clearBatch() {
+  document.getElementById("batch-file-input").value = "";
+  document.getElementById("batch-text-input").value = "";
+  document.getElementById("batch-error").hidden = true;
+  clearChildren(document.getElementById("batch-validation-container"));
+  clearChildren(document.getElementById("batch-table-container"));
+  document.getElementById("batch-results-header").hidden = true;
+  showText("batch-status", "");
+  batchResults = [];
+}
+
+function handleBatchFileUpload(e) {
+  var file = e.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function (evt) {
+    document.getElementById("batch-text-input").value = evt.target.result;
+    showText("batch-status", "File loaded: " + file.name + " (" + file.size + " bytes). Click 'Process and predict'.");
+  };
+  reader.readAsText(file);
+}
+
 buildForm();
 initializeTabs();
 document.getElementById("check-button").addEventListener("click", checkStatus);
@@ -708,5 +1160,10 @@ document.getElementById("retry-button").addEventListener("click", checkStatus);
 document.getElementById("predict-form").addEventListener("submit", submitPredict);
 document.getElementById("example-button").addEventListener("click", fillExample);
 document.getElementById("forecast-form").addEventListener("submit", submitForecast);
+document.getElementById("batch-submit-button").addEventListener("click", submitBatch);
+document.getElementById("batch-example-button").addEventListener("click", fillBatchExample);
+document.getElementById("batch-clear-button").addEventListener("click", clearBatch);
+document.getElementById("batch-file-input").addEventListener("change", handleBatchFileUpload);
+document.getElementById("batch-download-button").addEventListener("click", downloadBatchResultsCsv);
 checkStatus();
 loadSummary();

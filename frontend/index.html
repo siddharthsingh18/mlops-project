@@ -31,6 +31,8 @@
         aria-selected="true" aria-controls="panel-predict" tabindex="0">Predict one day</button>
       <button id="tab-forecast" class="tab" type="button" role="tab"
         aria-selected="false" aria-controls="panel-forecast" tabindex="-1">Forecast</button>
+      <button id="tab-batch" class="tab" type="button" role="tab"
+        aria-selected="false" aria-controls="panel-batch" tabindex="-1">Batch CSV</button>
       <button id="tab-summary" class="tab" type="button" role="tab"
         aria-selected="false" aria-controls="panel-summary" tabindex="-1">Model and drift</button>
     </div>
@@ -74,6 +76,37 @@
       <p id="forecast-tooltip" class="tooltip" role="tooltip" aria-live="polite"></p>
       <div id="forecast-error" class="error-box" role="alert" tabindex="-1" hidden></div>
       <div id="forecast-table-container"></div>
+    </section>
+
+    <section id="panel-batch" role="tabpanel" aria-labelledby="tab-batch" tabindex="0" hidden>
+      <h2>Batch CSV prediction</h2>
+      <p>Upload a <code>.csv</code> file or paste CSV text containing pharmacy records (maximum 500 rows). Columns: <code>datum</code> (required), <code>Weekday Name</code> (optional), and numeric drug sales (<code>M01AE</code>, <code>N02BA</code>, <code>N02BE</code>, <code>N05B</code>, <code>N05C</code>, <code>R03</code>, <code>R06</code>). Blank numbers are sent as <code>null</code>.</p>
+      <p class="privacy-note">Privacy: Data is processed entirely in your browser memory and never stored, logged, or cached. Predictions are model estimates, not observed sales.</p>
+
+      <div class="batch-input-group">
+        <label for="batch-file-input">Upload CSV file</label>
+        <input id="batch-file-input" type="file" accept=".csv,text/csv">
+
+        <label for="batch-text-input">Or paste CSV content</label>
+        <textarea id="batch-text-input" rows="6" placeholder="datum,Weekday Name,M01AE,N02BA,N02BE,N05B,N05C,R03,R06&#10;2024-01-01,Monday,1.0,1.0,1.0,1.0,1.0,1.0,1.0"></textarea>
+
+        <div class="batch-buttons">
+          <button id="batch-submit-button" type="button" disabled>Process and predict</button>
+          <button id="batch-example-button" type="button">Fill synthetic CSV sample</button>
+          <button id="batch-clear-button" type="button" class="secondary">Clear</button>
+        </div>
+      </div>
+
+      <p id="batch-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>
+      <div id="batch-skeleton" class="skeleton" aria-hidden="true" hidden></div>
+      <div id="batch-error" class="error-box" role="alert" tabindex="-1" hidden></div>
+
+      <div id="batch-validation-container"></div>
+
+      <div id="batch-results-header" class="batch-results-header" hidden>
+        <button id="batch-download-button" type="button">Download results CSV</button>
+      </div>
+      <div id="batch-table-container"></div>
     </section>
 
     <section id="panel-summary" role="tabpanel" aria-labelledby="tab-summary" tabindex="0" hidden>

@@ -221,10 +221,20 @@ def main():
     """Execute cleaning pipeline for Stage 2 and write reports/clean_report.json."""
     cfg = load_params()
 
-    # Load train dataset with fallback to salesdaily.csv if train.csv is not yet extracted
     train_path = Path(cfg["data"]["train"])
-    if not train_path.exists() and Path("data/salesdaily.csv").exists():
-        train_path = Path("data/salesdaily.csv")
+    required_data = [
+        train_path,
+        Path(cfg["data"]["later"]),
+        Path(cfg["data"]["holdout"]),
+    ]
+    missing_data = [str(path) for path in required_data if not path.exists()]
+    if missing_data:
+        raise FileNotFoundError(
+            "Required project data file(s) are missing: "
+            f"{', '.join(missing_data)}. Run `dvc pull` after configuring an "
+            "accessible DVC remote, or place train.csv, later.csv, and "
+            "holdout_features.csv in data/."
+        )
 
     raw = pd.read_csv(train_path)
     df, report = clean(raw, cfg, mode="train")

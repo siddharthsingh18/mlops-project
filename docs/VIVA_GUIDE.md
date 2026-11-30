@@ -60,12 +60,12 @@
 
 **Q9: Why did you apply Bonferroni correction and a minimum feature threshold in `src/drift.py`?**  
 **A:**  
-*Plain language answer:* "When you run statistical hypothesis tests on 8 features simultaneously at alpha 0.01, the chance of at least one false positive is about 7.7%. Bonferroni correction divides alpha by the number of features: 0.01 / 8 = 0.00125. Requiring either target drift or at least 2 drifted features prevents triggering unnecessary retraining due to random sample noise."  
+*Plain language answer:* "Bonferroni correction divides the nominal KS alpha 0.01 by 8 tested numeric features, giving an effective alpha of 0.00125. The rule triggers if target drift is detected or at least 2 features are drifted. This does not eliminate false triggers: the historical rolling-window replay triggered frequently, so treat an alert as a signal to investigate and validate against performance, not proof of real drift."
 *Evidence / Citation:* `params.yaml#L47-L52`, `src/drift.py#L125-L135`, and `reports/drift.json` (`"effective_alpha": 0.00125`).
 
 **Q10: What did your false-alarm audit find when testing historical data?**  
 **A:**  
-*Plain language answer:* "We ran `scripts/drift_false_alarm_check.py` on 26 rolling 422-row historical windows in `train.csv`. 22 out of 26 windows—84.62%—triggered the drift alert. This proved that pharmaceutical demand naturally shifts across seasons, so a statistical drift alarm alone cannot be trusted blindly without empirical out-of-sample validation."  
+*Plain language answer:* "The replay tested 26 rolling 422-row windows inside historical training data; 22 (84.62%) triggered. This is an observed trigger frequency, not a calibrated false-positive rate because the windows are not labeled as known no-drift periods. It shows the rule is sensitive to historical variation; a trigger is not proof of a real distribution change or model degradation."
 *Evidence / Citation:* `reports/drift_false_alarm.json` (`"trigger_rate": 0.8462`, `"windows_tested": 26`) and `findings.yaml#L143-L147`.
 
 ---
@@ -73,18 +73,18 @@
 ### 5. Retraining Evaluation & Honest Reporting
 **Q11: Why was the original `--include-later` before/after comparison invalid?**  
 **A:**  
-*Plain language answer:* "The original code concatenated train.csv (1684 rows) and later.csv (422 rows) and split at 80% (1684 rows). That made later.csv the entire validation set, so the retrained model was actually trained on train.csv only! Furthermore, the baseline itself was easier on later.csv (MAE 2.166 vs 2.268). Comparing across two different evaluation windows was completely invalid."  
-*Evidence / Citation:* `src/train.py#L250-L265`, `reports/retrain_comparison.json`, and `reports/retrain_summary.md`.
+*Plain language answer:* "With `--include-later`, the script concatenates train and later before making its 80/20 candidate-validation split, so later data participates in candidate selection. The final model from that explicit run is refit on all rows. That validation result is not the fixed untouched comparison we use for the retraining conclusion; `src/compare_retrain.py` instead trains Model A on train, Model B on train plus later_a, and scores both on the same later_b block."
+*Evidence / Citation:* `src/train.py#L190-L207`, `src/train.py#L311-L323`, `reports/retrain_comparison.json`, and `reports/retrain_summary.md`.
 
 **Q12: How does `src/compare_retrain.py` fix this, and did retraining actually help?**  
 **A:**  
 *Plain language answer:* "We split later.csv chronologically in half into `later_a` (211 rows) and `later_b` (211 rows). Model A was trained on train only; Model B was trained on train plus `later_a`. Both were evaluated on the identical untouched holdout `later_b`. Model A got MAE 2.0391 and Model B got MAE 2.0418. A 1000-sample paired bootstrap gave a 95% confidence interval of [-0.0475, +0.0403]. Because 0 is inside the interval, the honest conclusion is 'no clear difference'."  
 *Evidence / Citation:* `reports/retrain_comparison.json#L40-L75`, `reports/retrain_summary.md`, and `findings.yaml#L164-L199`.
 
-**Q13: Why is the MAE on `holdout_features.csv` (~0.78) not quoted as our true expected model accuracy?**  
+**Q13: What can we claim about `holdout_features.csv` predictions?**
 **A:**  
-*Plain language answer:* "Our final production model was refitted on all 2,106 days (`train.csv` + `later.csv`). Because `holdout_features.csv` covers the exact same dates as `later.csv`, evaluating against those targets gives in-sample training error, not generalization error. The honest expected forecast error for future days is the out-of-sample score on `later_b`, which is MAE ~2.04."  
-*Evidence / Citation:* `README.md#L26-L34`, `findings.yaml#L209-L213`, and `reports/retrain_comparison.json`.
+*Plain language answer:* "`holdout_features.csv` has no target column; the assignment's official target labels are held by the marker. Its feature rows match `later.csv` after removing `M01AB`, and `later.csv` in this repository does include targets, so a local comparison is possible but is not an independent hidden-holdout score. The model from the normal DVC pipeline uses `python -m src.train` without `--include-later` and is trained on train.csv only. The reported out-of-sample estimate is the fixed later_b result: initial MAE 2.0391 and retrained MAE 2.0418, with no clear difference."
+*Evidence / Citation:* `dvc.yaml`, `src/train.py#L172-L207`, `reports/retrain_comparison.json`, `README.md`, and `findings.yaml`.
 
 ---
 
@@ -96,7 +96,7 @@
 
 **Q15: How does your CI workflow pass without access to private DVC credentials?**  
 **A:**  
-*Plain language answer:* "GitHub Actions runs `pytest -q` first, then runs `scripts/make_ci_model.py` which trains a lightweight pipeline on synthetic data to produce valid local model and metrics artifacts. Then it builds the Docker container, runs it in the background, polls `/health` until ready, and executes a curl smoke test on `/predict` asserting exactly 1 prediction is returned."  
+*Plain language answer:* "On push and pull request, GitHub Actions runs `pytest -q`, creates a synthetic model with `scripts/make_ci_model.py`, builds the Docker image, polls `/health`, and smoke-tests `/ui/` and `/predict`. The workflow result must be checked to determine whether that run passed."
 *Evidence / Citation:* `.github/workflows/ci.yml#L21-L64` and `scripts/make_ci_model.py`.
 
 ---
@@ -109,7 +109,7 @@
    Retrained Model B had MAE 2.0418 vs initial Model A's 2.0391 on `later_b`. The 95% bootstrap confidence interval [-0.0475, +0.0403] contains zero. Claiming retraining helped would be scientifically dishonest; acknowledging the lack of statistical difference demonstrates true MLOps maturity.
 3. **Why missing numeric fields in the API schema default to `None` instead of `0.0`:**  
    Defaulting to `0.0` silently treated missing inputs as zero pharmacy sales, distorting demand. Setting `Optional[float] = None` preserves `NaN` through `src/clean.py`, allowing our scikit-learn `SimpleImputer(strategy="median")` to fill missing values with historical medians.
-4. **Why drift triggered on 84.6% of historical windows without real model degradation:**  
-   Retail pharmaceutical sales fluctuate with seasonal illness and supply patterns. Statistical tests (KS/PSI) detect distribution shifts even when the relationship between features and target remains intact. Statistical drift must be validated with out-of-sample performance checks before triggering costly retraining.
+4. **What the 84.62% historical trigger frequency does and does not mean:**
+   22 of 26 rolling training-data windows triggered the rule. The windows are not labeled as known no-drift periods, so this is not a calibrated false-positive rate and does not prove a real distribution change or model degradation. Validate alerts against out-of-sample performance.
 5. **How we solved the DVC credential dilemma in CI:**  
-   Automated CI environments lack private DVC remote credentials. We decoupled code and container verification from data storage by using `scripts/make_ci_model.py` to create a synthetic model contract. This guarantees container build and API endpoints are verified green on every push without leaking secrets.
+   Automated CI environments use `scripts/make_ci_model.py` to create a synthetic model contract, so the build and smoke tests do not need private DVC credentials. Each run's status must still be checked in GitHub Actions.

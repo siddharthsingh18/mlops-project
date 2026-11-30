@@ -7,6 +7,7 @@ deterministic synthetic frames (2 to 10 rows). No real data is loaded.
 import pandas as pd
 import pytest
 
+from src import clean as clean_module
 from src.clean import clean
 
 
@@ -179,4 +180,27 @@ def test_target_cutoff_uses_provided_train_cutoff(cfg):
     assert rep["target_clipped_at"] == 25.0
     assert rep["target_outliers_clipped"] == 2
     assert out[t_col].max() == 25.0
+
+
+def test_clean_main_explains_missing_project_data(monkeypatch, tmp_path):
+    """The pipeline should explain how to supply required data before reading a fallback file."""
+    cfg = {
+        "data": {
+            "train": "data/train.csv",
+            "later": "data/later.csv",
+            "holdout": "data/holdout_features.csv",
+        }
+    }
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(clean_module, "load_params", lambda: cfg)
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "salesdaily.csv").write_text("datum,M01AB\n2024-01-01,1\n")
+
+    with pytest.raises(FileNotFoundError, match="Run `dvc pull`") as exc_info:
+        clean_module.main()
+
+    message = str(exc_info.value)
+    assert "train.csv" in message
+    assert "later.csv" in message
+    assert "holdout_features.csv" in message
 

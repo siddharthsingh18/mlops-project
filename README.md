@@ -16,7 +16,7 @@ dvc add data/train.csv data/later.csv data/holdout_features.csv
 ```bash
 dvc repro                             # clean -> train (MLflow runs + registered model)
 python -m src.drift                   # reports/drift.json (train vs later.csv)
-python -m src.train --include-later   # retrain if drift is flagged
+python -m src.train --include-later   # optional fit using train.csv + later.csv
 python -m src.predict_holdout         # outputs predictions.csv
 pytest -v                             # run complete test suite
 ```
@@ -26,11 +26,12 @@ pytest -v                             # run complete test suite
 ## How to Read Our Metrics (Honest Evaluation Policy)
 
 1. **Expected Out-of-Sample Generalization Error**:
-   - The honest expected forecast error for new observations is **MAE ~2.04** (recorded under `later_b` evaluation in `reports/retrain_comparison.json` and `reports/retrain_summary.md`).
-   - This score was measured on an untouched temporal holdout block (`later_b`, 211 days) that was never seen during candidate model selection or parameter estimation.
+   - On the fixed `later_b` block, the initial model's MAE is **2.0391** and the model retrained on `train + later_a` has MAE **2.0418** (`reports/retrain_comparison.json`). The bootstrap intervals span zero; the reported conclusion is **no clear difference**, not that retraining improved accuracy.
+   - `later_b` contains 211 chronological observations that were not used to fit either comparison model. It is the reported out-of-sample estimate.
 2. **Production Model & Holdout Predictions**:
-   - The production artifact `models/model.joblib` and `predictions.csv` are generated from the production model refit on all 2,106 days (`train.csv` + `later.csv`).
-   - Because `holdout_features.csv` spans the exact dates of `later.csv`, evaluating predictions against known later targets yields an apparent in-sample error of ~0.78 MAE. This reflects model capacity/fit, **never** true out-of-sample expected accuracy.
+   - The `train` stage in `dvc.yaml` runs `python -m src.train` without `--include-later`. That command refits its selected model on the available training frame (`train.csv`, 1,684 rows). Only an explicit `python -m src.train --include-later` adds `later.csv` (2,106 total rows).
+   - `holdout_features.csv` has no target column; the assignment's official target labels are held by the marker. In this repository, its 422 feature rows exactly match `later.csv` after removing `M01AB`, and `later.csv` includes the target. A comparison against those local labels is possible, but it is not an independent hidden-holdout score.
+   - Predictions produced by the normal `dvc repro` pipeline use the train-only model. Do not describe those predictions as being on rows the model trained on. Use the fixed `later_b` results above as the out-of-sample estimate.
 
 ---
 
@@ -60,7 +61,10 @@ Metrics logged across all models on the time-based validation split:
 - **WAPE** (Weighted Absolute Percentage Error)
 
 ### 3. Production Model & Alias
-The best performing model architecture is automatically refit on all available data and registered under the name:
+The selected model architecture is refit on all rows included in that training run
+and registered under the name. The default DVC stage includes `train.csv` only;
+`--include-later` explicitly adds `later.csv`. Use the fixed `later_b` comparison
+in `reports/retrain_comparison.json` to assess whether including later data helped.
 - **Registered Model**: `pharmacy-sales-model`
 - **Alias**: `@production`
 

@@ -70,7 +70,9 @@ def test_ui_summary_contains_only_approved_report_fields(client):
     assert summary["metrics"] == {
         key: metrics_report[key] for key in ("mae", "rmse", "wape")
     }
+    assert all(type(value) in (int, float) for value in summary["metrics"].values())
     assert summary["drift"]["verdict"] == drift_report["retrain_decision"]
+    assert isinstance(summary["drift"]["verdict"], str)
     expected_features = {
         "M01AE", "N02BA", "N02BE", "N05B", "N05C", "R03", "R06"
     }
@@ -79,6 +81,7 @@ def test_ui_summary_contains_only_approved_report_fields(client):
         assert set(feature) == {"psi", "ks_statistic", "ks_p_value"}
         for key in ("psi", "ks_statistic", "ks_p_value"):
             assert feature[key] == drift_report["columns"][name][key]
+            assert type(feature[key]) in (int, float)
 
 
 def test_health_endpoint_healthy(client):

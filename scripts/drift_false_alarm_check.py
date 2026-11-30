@@ -79,8 +79,11 @@ def check_false_alarms(
         "honest_assessment": (
             f"When testing {total_windows} rolling {window_size}-row windows inside historical training data, "
             f"{triggers}/{total_windows} ({trigger_rate * 100:.1f}%) triggered the retraining rule. "
-            "This confirms that retail sales distributions have substantial natural multi-month variance, "
-            "so non-parametric two-sample tests remain sensitive even after Bonferroni correction."
+            "This is an observed historical trigger frequency, not a calibrated false-positive rate, because "
+            "the windows are not labeled as known no-drift periods. The high frequency indicates the rule is "
+            "too sensitive for standalone interpretation; this replay cannot distinguish real shifts from "
+            "ordinary variation in those windows. An alert alone is not proof of a real distribution change "
+            "or model degradation."
         ),
         "window_details": window_results,
     }
